@@ -5,7 +5,7 @@ import {
   TicketIcon,
   UserIcon,
 } from "@phosphor-icons/react/dist/ssr";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { ReceiptPrinter } from "./receipt-printer";
 import { useTicket } from "./use-ticket";
@@ -20,40 +20,29 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
 });
 
-function isTicketPath() {
-  return window.location.pathname === ticketPath || window.location.pathname === "/ticket";
-}
-
 function App() {
-  const { ticket, stage, errors, handleSubmit, clearError, reset } = useTicket();
-  const [onTicketPage, setOnTicketPage] = useState(isTicketPath);
+  const { ticket, stage, errors, handleSubmit, clearError, endSession } = useTicket();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const resultRef = useRef<HTMLElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const hasNavigated = useRef(false);
 
-  const showTicket = onTicketPage && Boolean(ticket);
+  const showTicket = Boolean(ticket);
   const isReady = stage === "complete";
 
   useEffect(() => {
     function syncPage() {
-      hasNavigated.current = true;
-      setOnTicketPage(isTicketPath());
+      const expectedPath = showTicket ? ticketPath : "/";
+      if (window.location.pathname !== expectedPath) {
+        window.history.replaceState(null, "", expectedPath);
+      }
     }
 
+    syncPage();
     window.addEventListener("popstate", syncPage);
     return () => window.removeEventListener("popstate", syncPage);
-  }, []);
-
-  useEffect(() => {
-    if (onTicketPage && !ticket) {
-      window.history.replaceState(null, "", "/");
-      setOnTicketPage(false);
-    } else if (!onTicketPage && ticket) {
-      reset();
-    }
-  }, [onTicketPage, ticket, reset]);
+  }, [showTicket]);
 
   useEffect(() => {
     document.title = showTicket ? "Your ticket · The Counter" : "Take a ticket · The Counter";
@@ -116,7 +105,10 @@ function App() {
             </ReceiptPrinter.Root>
             {isReady && (
               <button className="action action-secondary ticket-page__action" type="button"
-                onClick={() => window.history.back()}>Get another ticket</button>
+                onClick={() => {
+                  hasNavigated.current = true;
+                  endSession();
+                }}>End session</button>
             )}
           </section>
         ) : (
@@ -131,7 +123,6 @@ function App() {
               if (handleSubmit(event)) {
                 window.history.pushState(null, "", ticketPath);
                 hasNavigated.current = true;
-                setOnTicketPage(true);
               }
             }}>
               <div className="field">
@@ -156,7 +147,7 @@ function App() {
               </div>
               <button className="action" type="submit"><TicketIcon size={19} weight="bold" aria-hidden="true" /> Get my ticket</button>
             </form>
-            <p className="privacy"><LockSimpleIcon size={15} aria-hidden="true" /> Your details stay in this tab.</p>
+            <p className="privacy"><LockSimpleIcon size={15} aria-hidden="true" /> Your ticket stays in this browser for 12 hours.</p>
           </section>
         )}
       </main>
