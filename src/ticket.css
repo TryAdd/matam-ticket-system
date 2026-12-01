@@ -172,9 +172,9 @@
   --ticket-stub: 24%;
   display: grid;
   grid-template-rows: minmax(0, 1fr) var(--ticket-stub);
-  aspect-ratio: 5 / 12;
+  aspect-ratio: 4 / 5;
   min-width: 0;
-  background: linear-gradient(145deg, rgb(255 255 255 / 10%), transparent 42%), #ff633f;
+  background: linear-gradient(145deg, rgb(255 255 255 / 10%), transparent 42%), #feca1e;
   clip-path: polygon(
     0 0, 100% 0,
     100% calc(100% - var(--ticket-stub) - var(--ticket-notch)),
@@ -263,6 +263,27 @@
   gap: .35rem 1rem;
   padding: .5rem .85rem;
   font-size: .75rem;
+}
+
+@media (max-width: 600px), (max-height: 540px) and (orientation: landscape) {
+  .page-main:has(.ticket-page) { padding-block: .75rem; }
+  .receipt-printer { margin-top: .75rem; }
+  .receipt-printer__paper {
+    aspect-ratio: auto;
+    min-height: min(19rem, 47svh);
+    grid-template-rows: 1fr auto;
+    --ticket-stub: 2.75rem;
+  }
+  .paper-body { padding-block: .75rem; }
+  .paper-details { gap: .25rem; }
+  .paper-footer { min-height: var(--ticket-stub); }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .site:has(.ticket-page) .site-header { min-height: 2.5rem; }
+  .ticket-page { display: grid; grid-template-columns: 1fr 1.6fr; gap: 1rem; max-width: 42rem; }
+  .receipt-printer { margin: 0; }
+  .paper-number { font-size: 2.5rem; }
 }
 
 @media (max-width: 340px) {
