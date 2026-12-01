@@ -1,5 +1,6 @@
 import { Barcode, usePrize } from "./prize";
 import {
+  CheckCircleIcon,
   PhoneIcon,
   TicketIcon,
   UserIcon,
@@ -24,7 +25,9 @@ function App() {
       lastIntactTicket.current = prize.number;
       return;
     }
-
+    if (lastIntactTicket.current !== prize.number) return;
+    const timer = window.setTimeout(() => setCutFinished(prize.number), 600);
+    return () => window.clearTimeout(timer);
   }, [prize]);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const resultRef = useRef<HTMLElement>(null);
@@ -74,6 +77,24 @@ function App() {
     }
   }, [errors]);
 
+  useEffect(() => {
+    if (hasWon) {
+      document.title = "Prize confirmed · The Counter";
+      headingRef.current?.focus();
+    }
+  }, [hasWon]);
+
+  const ticketBody = ticket && (
+    <div className="paper-body">
+      <div className="paper-heading"><TicketIcon aria-hidden="true" size={17} weight="fill" /> The Counter</div>
+      <div className="paper-details">
+        <span className="paper-label">TICKET NUMBER</span>
+        <strong className="paper-number">#{String(ticket.number).padStart(3, "0")}</strong>
+        <span className="paper-name">{ticket.name}</span>
+      </div>
+    </div>
+  );
+
   return (
     <div className="site">
       <header className="site-header">
@@ -85,16 +106,18 @@ function App() {
       </header>
 
       <main className="page-main">
-        {showTicket && ticket ? (
-          <section className={hasWon ? "ticket-page winning-ticket" : cutting ? "ticket-page cutting" : "ticket-page"} aria-labelledby="page-heading">
-            <div className={hasWon ? "winner-heading" : undefined}>
-              <h1 className="ticket-page__heading" id="page-heading" ref={headingRef} tabIndex={-1}>
-                {hasWon ? "You won a prize!" : "Your ticket"}
-              </h1>
-              {hasWon && (
-                <img className="winning-animation" src="/congratulations.svg" width="136" height="136" alt="" />
-              )}
-            </div>
+        {hasWon && ticket ? (
+          <section className={cutFinished === ticket.number ? "winner-page winner-page--reveal" : "winner-page"} aria-labelledby="page-heading">
+            <CheckCircleIcon className="winner-page__mark" size={44} weight="regular" aria-hidden="true" />
+            <h1 id="page-heading" ref={headingRef} tabIndex={-1}>Congratulations!</h1>
+            <p>You won a prize.</p>
+            <article className="winner-page__ticket" aria-label={`Winning ticket number ${ticket.number} for ${ticket.name}`}>
+              {ticketBody}
+            </article>
+          </section>
+        ) : showTicket && ticket ? (
+          <section className={cutting ? "ticket-page cutting" : "ticket-page"} aria-labelledby="page-heading">
+            <h1 className="ticket-page__heading" id="page-heading" ref={headingRef} tabIndex={-1}>Your ticket</h1>
             <ReceiptPrinter.Root stage={stage}>
               <ReceiptPrinter.Machine>
                 <ReceiptPrinter.Screen>
@@ -104,15 +127,8 @@ function App() {
               <ReceiptPrinter.Output>
                 <ReceiptPrinter.Paper tabIndex={-1} ref={resultRef}
                   aria-label={`Ticket number ${ticket.number} for ${ticket.name}`}>
-                  <div className="paper-body">
-                    <div className="paper-heading"><TicketIcon aria-hidden="true" size={17} weight="fill" /> The Counter</div>
-                    <div className="paper-details">
-                      <span className="paper-label">TICKET NUMBER</span>
-                      <strong className="paper-number">#{String(ticket.number).padStart(3, "0")}</strong>
-                      <span className="paper-name">{ticket.name}</span>
-                    </div>
-                  </div>
-                  {!hasWon && prize && <div className="paper-footer" onAnimationEnd={event => {
+                  {ticketBody}
+                  {prize && <div className="paper-footer" onAnimationEnd={event => {
                     if (event.animationName === "tear-stub") setCutFinished(prize.number);
                   }}><Barcode code={prize.barcode} /></div>}
                 </ReceiptPrinter.Paper>
