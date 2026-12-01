@@ -16,7 +16,7 @@ const encoder = new TextEncoder();
 const insertTicket = `
   INSERT INTO tickets (phone_key, request_id, issued_at, details)
   SELECT ?1, ?2, ?3, ?4
-  WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE phone_key = ?1 OR (request_id = ?2 AND issued_at > ?5 AND cleared_at IS NULL))
+  WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE phone_key = ?1 OR (request_id = ?2 AND issued_at > ?5 AND (cleared_at IS NULL OR cleared_at > ?3)))
   ON CONFLICT(phone_key) DO NOTHING
   RETURNING id, issued_at
 `;
@@ -151,11 +151,11 @@ async function issueTicket(request, env, url) {
     ]);
     const now = Date.now();
     const token = browserToken(request);
-    if (token && await env.DB.prepare(activeTicket).bind(token, now - lifetime).first()) {
+    if (token && await env.DB.prepare(activeTicket).bind(token, now - lifetime, now).first()) {
       return ticketStatus(request, env);
     }
     const [, created] = await env.DB.batch([
-      env.DB.prepare("UPDATE tickets SET phone_key = 'expired:' || id WHERE phone_key = ? AND issued_at <= ?").bind(hashedPhone, now - lifetime),
+      env.DB.prepare("UPDATE tickets SET phone_key = 'expired:' || id WHERE phone_key = ? AND (issued_at <= ? OR cleared_at <= ?)").bind(hashedPhone, now - lifetime, now),
       env.DB.prepare(insertTicket).bind(hashedPhone, requestId, now, details, now - lifetime),
     ]);
     const inserted = created.results[0];
@@ -169,7 +169,7 @@ async function issueTicket(request, env, url) {
       return json(publicTicket(existing, name), 200);
     }
 
-    if (await env.DB.prepare(activeTicket).bind(requestId, now - lifetime).first()) {
+    if (await env.DB.prepare(activeTicket).bind(requestId, now - lifetime, now).first()) {
       return ticketStatus(new Request(request.url,{headers:{"X-Ticket-Session": requestId}}), env);
     }
     return error("phone_already_registered", 409);
@@ -186,7 +186,7 @@ export default {
     }
     if (url.pathname === "/api/question") return handleQuestion(request, env, readJson);
     if (url.pathname === "/api/ticket-status" && request.method === "GET") return ticketStatus(request,env);
-    if (url.pathname === "/admin/redeem" || url.pathname === "/admin/clear" || url.pathname === "/admin/questions") return handleAdmin(request,env);
+    if (url.pathname === "/admin/redeem" || url.pathname === "/admin/clear" || url.pathname === "/admin/undo-clear" || url.pathname === "/admin/questions") return handleAdmin(request,env);
     if (url.pathname === ticketPath) return issueTicket(request, env, url);
     if (url.pathname.startsWith("/api/")) return error("not_found", 404);
     return serveAsset(request);

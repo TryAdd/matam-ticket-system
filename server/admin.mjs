@@ -1,6 +1,7 @@
 import { publishQuestion, questionTypes } from "./questions.mjs";
 import { decryptTicketDetails } from "./ticket-details.mjs";
 
+const undoWindow = 5000;
 const adminPath = "/admin";
 const logoutPath = "/admin/logout";
 const adminUsername = "Admin";
@@ -80,6 +81,12 @@ const pageStyles = `
   .ticket-details dd{margin:.15rem 0 0}
   .clear-token{display:grid;gap:.4rem}
   .clear-token button{position:relative;isolation:isolate;overflow:hidden;touch-action:none;user-select:none;border-color:#a25d54;background:#492b2a;color:#ffc8af}
+  .undo-notice{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:1rem;padding:.5rem .55rem .5rem 1rem;background:#1b2c29;border:1px solid #456860;border-radius:.75rem}
+  .undo-status{display:flex;align-items:center;gap:.6rem}
+  .undo-status b{color:#8de1c5}
+  .undo-button{position:relative;overflow:hidden;isolation:isolate;min-width:6rem}
+  .undo-button__progress{position:absolute;inset:0;background:#47766f;transform-origin:left;pointer-events:none}
+  .undo-button__label{position:relative}
   .hold-label{position:relative}
   .clear-token button::before{content:"";position:absolute;inset:0;background:#9f3e36;transform:scaleX(0);transform-origin:left;transition:transform .18s ease-out}
   .clear-token button[data-holding]::before{transform:scaleX(1);transition:transform 1.6s linear}
@@ -409,9 +416,28 @@ async function dashboard(env, url, message = "") {
   const pagination = previous || next ? `<nav class="pagination" aria-label="Ticket pages">
     ${previous}<span>Page ${page}</span>${next}
   </nav>` : "";
-  const feedback = message || (url.searchParams.get("cleared") === "1" ? "Token cleared. The holder can check in again." : "");
+  const clearedId = Number(url.searchParams.get("cleared"));
+  const pending = Number.isSafeInteger(clearedId) && clearedId > 0
+    ? await env.DB.prepare("SELECT id, cleared_at FROM tickets WHERE id = ? AND cleared_at IS NOT NULL").bind(clearedId).first()
+    : null;
+  const remaining = pending ? Math.max(0, pending.cleared_at - Date.now()) : 0;
+  const notice = remaining > 0 ? `<div class="undo-notice" data-undo-remaining="${remaining}">
+    <span class="undo-status" role="status"><b aria-hidden="true">✓</b><span data-clear-status>Token cleared</span></span>
+    <form method="post" action="/admin/undo-clear">
+      <input type="hidden" name="ticket" value="${pending.id}">
+      <input type="hidden" name="deadline" value="${pending.cleared_at}">
+      <button class="undo-button" type="submit">
+        <span class="undo-button__progress" aria-hidden="true"></span>
+        <span class="undo-button__label"><span aria-hidden="true">↶ </span>Undo</span>
+      </button>
+    </form>
+  </div>` : "";
+  const feedback = message || (url.searchParams.has("restored") ? "Token restored." :
+    url.searchParams.has("expired") ? "The undo window has expired." :
+    pending && remaining === 0 ? "Token cleared. The holder can check in again." : "");
 
   return layout("Tickets", `<main class="main">${heading}
+    ${notice}
     ${feedback ? `<p role="status">${feedback}</p>` : ""}
     ${rows.length ? `<div class="ticket-list">${rows.join("")}</div>` : '<p class="hint">No tickets on this page.</p>'}
     ${pagination}
@@ -447,6 +473,23 @@ export async function handleAdmin(request, env) {
       }
       return await dashboard(env, url, "Check the answer format and time limit. Only one question can be open at a time.");
     }
+    if (url.pathname === "/admin/undo-clear") {
+      if (method !== "POST") return new Response(null, {status: 405, headers: {Allow: "POST"}});
+      if (!await validSession(request, key)) return loginPage();
+      const form = await request.formData();
+      const ticket = Number(form.get("ticket"));
+      const deadline = Number(form.get("deadline"));
+      const restored = Number.isSafeInteger(ticket) && ticket > 0 && Number.isSafeInteger(deadline) &&
+        await env.DB.prepare(`
+          UPDATE tickets SET cleared_at = NULL
+          WHERE id = ? AND cleared_at = ? AND cleared_at > ?
+          RETURNING id
+        `).bind(ticket, deadline, Date.now()).first();
+      return new Response(null, {
+        status: 303,
+        headers: {Location: restored ? "/admin?restored=1" : "/admin?expired=1", "Cache-Control": "no-store"},
+      });
+    }
     if (url.pathname === "/admin/clear") {
       if (method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
       if (!await validSession(request, key)) return loginPage();
@@ -455,13 +498,13 @@ export async function handleAdmin(request, env) {
         return dashboard(env, url, "Choose a ticket to clear.");
       }
       const cleared = await env.DB.prepare(`
-        UPDATE tickets SET cleared_at = ?, phone_key = 'cleared:' || id
+        UPDATE tickets SET cleared_at = ?
         WHERE id = ? AND cleared_at IS NULL
         RETURNING id
-      `).bind(Date.now(), Number(ticket)).first();
+      `).bind(Date.now() + undoWindow, Number(ticket)).first();
       return new Response(null, {
         status: 303,
-        headers: { Location: cleared ? "/admin?cleared=1" : "/admin", "Cache-Control": "no-store" },
+        headers: { Location: cleared ? `/admin?cleared=${cleared.id}` : "/admin", "Cache-Control": "no-store" },
       });
     }
     if (url.pathname === "/admin/redeem") {
@@ -470,7 +513,7 @@ export async function handleAdmin(request, env) {
       const code = (await request.formData()).get("barcode");
       if (typeof code !== "string" || !/^\d{13}$/.test(code)) return dashboard(env,url,"Scan a 13-digit ticket barcode.");
       const now = Date.now();
-      const result = await env.DB.prepare("UPDATE prizes SET redeemed_at=? WHERE barcode=? AND redeemed_at IS NULL AND ticket_id IN (SELECT id FROM tickets WHERE issued_at > ? AND cleared_at IS NULL) RETURNING ticket_id").bind(now,code,now-43200000).first();
+      const result = await env.DB.prepare("UPDATE prizes SET redeemed_at=? WHERE barcode=? AND redeemed_at IS NULL AND ticket_id IN (SELECT id FROM tickets WHERE issued_at > ? AND (cleared_at IS NULL OR cleared_at > ?)) RETURNING ticket_id").bind(now,code,now-43200000,now).first();
       return dashboard(env,url,result ? "Prize awarded to ticket #" + result.ticket_id : "Already redeemed, expired, or unknown barcode.");
     }
     if (method === "POST") return await signIn(request, env, key);

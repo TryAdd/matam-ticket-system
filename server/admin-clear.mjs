@@ -69,3 +69,23 @@ for (const button of document.querySelectorAll("[data-hold-clear]")) {
         window.confirm("Clear this token and let the holder check in again?")) submit();
   });
 }
+
+const notice = document.querySelector("[data-undo-remaining]");
+if (notice) {
+  const remaining = Number(notice.dataset.undoRemaining);
+  const button = notice.querySelector(".undo-button");
+  const progress = notice.querySelector(".undo-button__progress");
+  const status = notice.querySelector("[data-clear-status]");
+
+  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    progress.animate(
+      [{transform: `scaleX(${Math.min(remaining / 5000, 1)})`}, {transform: "scaleX(0)"}],
+      {duration: remaining, easing: "linear", fill: "forwards"},
+    );
+  }
+  window.setTimeout(() => {
+    button.disabled = true;
+    progress.hidden = true;
+    status.textContent = "Token cleared. The holder can check in again.";
+  }, remaining);
+}
