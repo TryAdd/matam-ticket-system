@@ -2,3 +2,11 @@ node_modules/
 dist/
 
 server/generated-assets.mjs
+
+# Local credentials and Cloudflare setup state
+/.cloudflare-local/
+/.dev.vars
+/.dev.vars.*
+/.env
+/.env.*
+/.wrangler/
