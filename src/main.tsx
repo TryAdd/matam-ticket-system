@@ -15,8 +15,8 @@ import "./ticket.css";
 const ticketPath = "/ticket/";
 
 function App() {
-  const { ticket, stage, errors, generalError, isSubmitting, handleSubmit, clearError, restore } = useTicket();
-  const prize = usePrize(ticket, restore);
+  const { ticket, stage, errors, generalError, isSubmitting, handleSubmit, clearError, restore, endSession } = useTicket();
+  const prize = usePrize(ticket, restore, endSession);
   const [cutFinished, setCutFinished] = useState<number | null>(null);
   const lastIntactTicket = useRef<number | null>(null);
   useEffect(() => {

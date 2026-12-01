@@ -29,6 +29,7 @@ const updateLoginLimit = `
 const readTickets = `
   SELECT id, issued_at, details
   FROM tickets
+  WHERE cleared_at IS NULL
   ORDER BY id DESC
   LIMIT ? OFFSET ?
 `;
@@ -48,6 +49,15 @@ const pageStyles = `
   .login{width:min(25rem,100% - 2rem)}
   h1{font-size:clamp(2rem,5vw,3rem);letter-spacing:-.05em;line-height:1.05;margin:0 0 1.35rem}
   .panel{padding:clamp(1rem,5vw,1.7rem);border:1px solid var(--border);border-radius:.8rem;background:#1b2326}
+  .admin-section{margin-block:1.25rem 2rem}
+  .admin-section h2{font-size:1.2rem;margin:0 0 .9rem}
+  #scan-feedback:empty{display:none}
+  .scan-actions{display:flex;gap:.55rem;flex-wrap:wrap}
+  .scan-actions input{flex:1 1 12rem}
+  .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .clear-token summary{color:#ffc8af;cursor:pointer;white-space:nowrap}
+  .clear-token form{display:grid;gap:.45rem;margin-top:.55rem;min-width:10rem}
+  .clear-token button{color:#ffc8af}
   .credentials{display:grid;gap:1rem}
   label{display:grid;gap:.35rem;color:#dce1df;font-size:.9375rem;font-weight:550}
   input{width:100%;min-height:2.8rem;background:#11191c;color:#f1f6f4;border:1px solid #526063;border-radius:.5rem;padding:.4rem .75rem}
@@ -283,7 +293,15 @@ async function ticketRow(ticket, secret) {
     : "Unavailable";
 
   return `<tr><th scope="row">#${escapeHtml(String(ticket.id).padStart(3, "0"))}</th>
-    <td class="name"><bdi>${name}</bdi></td><td class="phone">${phone}</td><td>${time}</td></tr>`;
+    <td class="name"><bdi>${name}</bdi></td><td class="phone">${phone}</td><td>${time}</td>
+    <td><details class="clear-token">
+      <summary>Clear token<span class="visually-hidden"> for ticket #${ticket.id}</span></summary>
+      <form method="post" action="/admin/clear">
+        <input type="hidden" name="ticket" value="${ticket.id}">
+        <small>The holder can get a new ticket.</small>
+        <button type="submit">Confirm clear</button>
+      </form>
+    </details></td></tr>`;
 }
 
 async function dashboard(env, url, message = "") {
@@ -296,7 +314,7 @@ async function dashboard(env, url, message = "") {
 
   const table = rows.length ? `<div class="scroll" tabindex="0" role="region" aria-labelledby="ticket-heading">
     <table>
-      <thead><tr><th scope="col">Ticket</th><th scope="col">Name</th><th scope="col">Phone</th><th scope="col">Date (Bahrain time)</th></tr></thead>
+      <thead><tr><th scope="col">Ticket</th><th scope="col">Name</th><th scope="col">Phone</th><th scope="col">Date (Bahrain time)</th><th scope="col">Actions</th></tr></thead>
       <tbody>${rows.join("")}</tbody>
     </table>
   </div>` : '<p class="hint">No tickets on this page.</p>';
@@ -306,16 +324,27 @@ async function dashboard(env, url, message = "") {
     ${previous}<span>Page ${page}</span>${next}
   </nav>` : "";
 
-  return layout("Tickets", `<main class="main">
-    <h1 id="ticket-heading">Tickets</h1>
-    <form method="post" action="/admin/redeem" class="credentials">
-      <button type="button" id="scan-camera">Scan with camera</button>
-      <video id="scan-preview" width="240" autoplay muted playsinline hidden></video>
-      <span role="status" id="scan-feedback"></span>
-      <label for="barcode">Scan or enter prize barcode</label><input id="barcode" name="barcode" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" autofocus required>
-      <button type="submit">Redeem prize</button>
-    </form><p role="status">${message}</p>
-    ${table}${pagination}
+  const feedback = message || (url.searchParams.get("cleared") === "1" ? "Token cleared. The holder can check in again." : "");
+  return layout("Ticket administration", `<main class="main">
+    <h1>Ticket administration</h1>
+    <section class="panel admin-section" aria-labelledby="redeem-heading">
+      <h2 id="redeem-heading">Redeem a prize</h2>
+      <form method="post" action="/admin/redeem" class="credentials">
+        <video id="scan-preview" width="240" autoplay muted playsinline hidden></video>
+        <span role="status" id="scan-feedback"></span>
+        <label for="barcode">Prize barcode</label>
+        <div class="scan-actions">
+          <input id="barcode" name="barcode" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" required>
+          <button type="submit">Redeem prize</button>
+          <button type="button" id="scan-camera">Scan with camera</button>
+        </div>
+      </form>
+    </section>
+    <section class="admin-section" aria-labelledby="ticket-heading">
+      <h2 id="ticket-heading">Tickets</h2>
+      ${feedback ? `<p role="status">${feedback}</p>` : ""}
+      ${table}${pagination}
+    </section>
   </main>`, { signedIn: true });
 }
 
@@ -340,13 +369,30 @@ export async function handleAdmin(request, env) {
 
   try {
     const key = await hmacKey(env.ADMIN_SESSION_SECRET);
+    if (url.pathname === "/admin/clear") {
+      if (method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
+      if (!await validSession(request, key)) return loginPage();
+      const ticket = (await request.formData()).get("ticket");
+      if (typeof ticket !== "string" || !/^[1-9]\d*$/.test(ticket) || !Number.isSafeInteger(Number(ticket))) {
+        return dashboard(env, url, "Choose a ticket to clear.");
+      }
+      const cleared = await env.DB.prepare(`
+        UPDATE tickets SET cleared_at = ?, phone_key = 'cleared:' || id
+        WHERE id = ? AND cleared_at IS NULL
+        RETURNING id
+      `).bind(Date.now(), Number(ticket)).first();
+      return new Response(null, {
+        status: 303,
+        headers: { Location: cleared ? "/admin?cleared=1" : "/admin", "Cache-Control": "no-store" },
+      });
+    }
     if (url.pathname === "/admin/redeem") {
       if (!await validSession(request, key)) return loginPage();
       if (method !== "POST") return dashboard(env,url);
       const code = (await request.formData()).get("barcode");
       if (typeof code !== "string" || !/^\d{13}$/.test(code)) return dashboard(env,url,"Scan a 13-digit ticket barcode.");
       const now = Date.now();
-      const result = await env.DB.prepare("UPDATE prizes SET redeemed_at=? WHERE barcode=? AND redeemed_at IS NULL AND ticket_id IN (SELECT id FROM tickets WHERE issued_at > ?) RETURNING ticket_id").bind(now,code,now-43200000).first();
+      const result = await env.DB.prepare("UPDATE prizes SET redeemed_at=? WHERE barcode=? AND redeemed_at IS NULL AND ticket_id IN (SELECT id FROM tickets WHERE issued_at > ? AND cleared_at IS NULL) RETURNING ticket_id").bind(now,code,now-43200000).first();
       return dashboard(env,url,result ? "Prize awarded to ticket #" + result.ticket_id : "Already redeemed, expired, or unknown barcode.");
     }
     if (method === "POST") return await signIn(request, env, key);
