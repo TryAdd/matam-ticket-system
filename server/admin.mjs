@@ -27,10 +27,11 @@ const updateLoginLimit = `
 `;
 
 const readTickets = `
-  SELECT id, issued_at, details
+  SELECT tickets.id, tickets.issued_at, tickets.details, prizes.redeemed_at
   FROM tickets
+  LEFT JOIN prizes ON prizes.ticket_id = tickets.id
   WHERE cleared_at IS NULL
-  ORDER BY id DESC
+  ORDER BY tickets.id DESC
   LIMIT ? OFFSET ?
 `;
 
@@ -54,26 +55,38 @@ const pageStyles = `
   #scan-feedback:empty{display:none}
   .scan-actions{display:flex;gap:.55rem;flex-wrap:wrap}
   .scan-actions input{flex:1 1 12rem}
-  .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .clear-token summary{color:#ffc8af;cursor:pointer;white-space:nowrap}
-  .clear-token form{display:grid;gap:.45rem;margin-top:.55rem;min-width:10rem}
-  .clear-token button{color:#ffc8af}
+  .admin-tabs{display:flex;gap:.4rem;border-bottom:1px solid var(--border);margin:0 0 1rem}
+  .admin-tabs a{padding:.75rem .95rem;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent}
+  .admin-tabs [aria-current="page"]{border-color:var(--teal);color:var(--teal);font-weight:650}
+  .ticket-list{display:grid;gap:.65rem}
+  .ticket-card{border:1px solid var(--border);border-radius:.75rem;background:#1b2326}
+  .ticket-card summary{cursor:pointer;list-style:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(8rem,.55fr) auto auto;align-items:center;gap:.7rem;padding:.85rem 1rem;min-height:3.5rem}
+  .ticket-card summary::-webkit-details-marker{display:none}
+  .ticket-card summary::after{content:"";width:.5rem;height:.5rem;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);margin:.15rem}
+  .ticket-card[open] summary::after{transform:rotate(225deg)}
+  .ticket-number{color:var(--teal);font-weight:700}
+  .ticket-details{display:flex;gap:1rem;flex-wrap:wrap;justify-content:space-between;align-items:end;padding:1rem;border-top:1px solid var(--border)}
+  .ticket-details dl{margin:0;display:flex;gap:.75rem 1.5rem;flex-wrap:wrap}
+  .ticket-details dt,.ticket-details small{color:var(--muted);font-size:.85rem}
+  .ticket-details dd{margin:.15rem 0 0}
+  .clear-token{display:grid;gap:.4rem}
+  .clear-token button{position:relative;isolation:isolate;overflow:hidden;touch-action:none;user-select:none;border-color:#a25d54;background:#492b2a;color:#ffc8af}
+  .hold-label{position:relative}
+  .clear-token button::before{content:"";position:absolute;inset:0;background:#9f3e36;transform:scaleX(0);transform-origin:left;transition:transform .18s ease-out}
+  .clear-token button[data-holding]::before{transform:scaleX(1);transition:transform 1.6s linear}
+  @media(prefers-reduced-motion:reduce){.clear-token button::before,.clear-token button[data-holding]::before{transition:none}}
+  @media(max-width:36rem){.ticket-card summary{grid-template-columns:minmax(0,1fr) auto auto;gap:.2rem .65rem}.ticket-card .phone{grid-row:2;grid-column:1}.ticket-card summary::after{grid-row:1;grid-column:3}}
   .credentials{display:grid;gap:1rem}
   label{display:grid;gap:.35rem;color:#dce1df;font-size:.9375rem;font-weight:550}
   input{width:100%;min-height:2.8rem;background:#11191c;color:#f1f6f4;border:1px solid #526063;border-radius:.5rem;padding:.4rem .75rem}
   .error{margin:0 0 1rem;color:#ffb8af;line-height:1.5}
   .hint{color:var(--muted);margin:0 0 1rem}
-  .scroll{max-width:100%;overflow-x:auto;border:1px solid var(--border);border-radius:.8rem;background:#1b2326}
-  table{border-collapse:collapse;min-width:37rem;width:100%;text-align:left}
-  th,td{padding:.72rem 1rem;border-bottom:1px solid #303d40;line-height:1.35}
-  thead th{background:#243034;color:#c4cecf;font-size:.875rem;font-weight:650}
-  tbody tr:last-child>*{border-bottom:0}
-  tbody th,time,.phone{font-variant-numeric:tabular-nums;white-space:nowrap}
-  tbody th{color:var(--teal)}
-  .name{max-width:19rem;overflow-wrap:anywhere}
+  time,.phone,.ticket-number{font-variant-numeric:tabular-nums}
+  .phone{white-space:nowrap;color:var(--muted)}
+  .name{overflow-wrap:anywhere}
   .unavailable,.pagination span{color:var(--muted)}
   .pagination{display:flex;justify-content:flex-end;align-items:center;gap:.8rem;flex-wrap:wrap;margin-top:1rem}
-  @media(max-width:34rem){th,td{padding:.62rem .75rem}.pagination{justify-content:flex-start}}
+  @media(max-width:34rem){.pagination{justify-content:flex-start}}
 `;
 
 const escapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -92,7 +105,7 @@ function decodeBase64(value) {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-function layout(title, body, { signedIn = false, status = 200, headers } = {}) {
+function layout(title, body, { signedIn = false, scanner = false, status = 200, headers } = {}) {
   const nonce = encodeBase64(crypto.getRandomValues(new Uint8Array(16)));
   const signOut = signedIn
     ? `<form method="post" action="${logoutPath}"><button type="submit">Sign out</button></form>`
@@ -109,7 +122,7 @@ function layout(title, body, { signedIn = false, status = 200, headers } = {}) {
   <body>
     <header class="header"><span class="brand">The Counter</span>${signOut}</header>
     ${body}
-    ${signedIn ? '<script defer src="/admin-scanner.js"></script>' : ""}
+    ${signedIn ? (scanner ? '<script defer src="/admin-scanner.js"></script>' : '<script defer src="/admin-clear.js"></script>') : ""}
   </body>
 </html>`, {
     status,
@@ -292,59 +305,72 @@ async function ticketRow(ticket, secret) {
     ? `<time datetime="${date.toISOString()}">${escapeHtml(dateFormat.format(date))}</time>`
     : "Unavailable";
 
-  return `<tr><th scope="row">#${escapeHtml(String(ticket.id).padStart(3, "0"))}</th>
-    <td class="name"><bdi>${name}</bdi></td><td class="phone">${phone}</td><td>${time}</td>
-    <td><details class="clear-token">
-      <summary>Clear token<span class="visually-hidden"> for ticket #${ticket.id}</span></summary>
-      <form method="post" action="/admin/clear">
+  const number = String(ticket.id).padStart(3, "0");
+  const state = ticket.redeemed_at ? "Prize redeemed" : ticket.issued_at > Date.now() - 43200000 ? "Active" : "Expired";
+
+  return `<details class="ticket-card">
+    <summary>
+      <strong class="name"><bdi>${name}</bdi></strong>
+      <span class="phone">${phone}</span>
+      <span class="ticket-number">#${number}</span>
+    </summary>
+    <div class="ticket-details">
+      <dl>
+        <div><dt>Issued (Bahrain time)</dt><dd>${time}</dd></div>
+        <div><dt>Status</dt><dd>${state}</dd></div>
+      </dl>
+      <form method="post" action="/admin/clear" class="clear-token">
         <input type="hidden" name="ticket" value="${ticket.id}">
         <small>The holder can get a new ticket.</small>
-        <button type="submit">Confirm clear</button>
+        <button type="button" data-hold-clear aria-label="Hold to clear ticket #${number}"><span class="hold-label">Hold to clear</span></button>
+        <noscript><button type="submit"><span class="hold-label">Clear token</span></button></noscript>
       </form>
-    </details></td></tr>`;
+    </div>
+  </details>`;
 }
 
 async function dashboard(env, url, message = "") {
+  const redeem = url.pathname === "/admin/redeem";
+  const navigation = `<nav class="admin-tabs" aria-label="Administration">
+    <a href="/admin"${redeem ? "" : ' aria-current="page"'}>Tickets</a>
+    <a href="/admin/redeem"${redeem ? ' aria-current="page"' : ""}>Redeem prize</a>
+  </nav>`;
+  const heading = `<h1>Ticket administration</h1>${navigation}`;
+
+  if (redeem) {
+    return layout("Redeem prize", `<main class="main">${heading}
+      <section class="panel admin-section" aria-label="Redeem a prize">
+        <form method="post" action="/admin/redeem" class="credentials">
+          <video id="scan-preview" width="240" autoplay muted playsinline hidden></video>
+          <span role="status" id="scan-feedback"></span>
+          <label for="barcode">Prize barcode</label>
+          <div class="scan-actions">
+            <input id="barcode" name="barcode" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" required>
+            <button type="submit">Redeem prize</button>
+            <button type="button" id="scan-camera">Scan with camera</button>
+          </div>
+        </form>
+        ${message ? `<p role="status">${message}</p>` : ""}
+      </section>
+    </main>`, { signedIn: true, scanner: true });
+  }
+
   const rawPage = url.searchParams.get("page") ?? "";
   const page = /^[1-9]\d{0,8}$/.test(rawPage) ? Number(rawPage) : 1;
   const { results } = await env.DB.prepare(readTickets)
     .bind(pageSize + 1, (page - 1) * pageSize).all();
-  const hasNext = results.length > pageSize;
   const rows = await Promise.all(results.slice(0, pageSize).map((row) => ticketRow(row, env.TICKET_DETAILS_SECRET)));
-
-  const table = rows.length ? `<div class="scroll" tabindex="0" role="region" aria-labelledby="ticket-heading">
-    <table>
-      <thead><tr><th scope="col">Ticket</th><th scope="col">Name</th><th scope="col">Phone</th><th scope="col">Date (Bahrain time)</th><th scope="col">Actions</th></tr></thead>
-      <tbody>${rows.join("")}</tbody>
-    </table>
-  </div>` : '<p class="hint">No tickets on this page.</p>';
   const previous = page > 1 ? `<a class="button" href="${adminPath}?page=${page - 1}">Previous</a>` : "";
-  const next = hasNext ? `<a class="button" href="${adminPath}?page=${page + 1}">Next</a>` : "";
+  const next = results.length > pageSize ? `<a class="button" href="${adminPath}?page=${page + 1}">Next</a>` : "";
   const pagination = previous || next ? `<nav class="pagination" aria-label="Ticket pages">
     ${previous}<span>Page ${page}</span>${next}
   </nav>` : "";
-
   const feedback = message || (url.searchParams.get("cleared") === "1" ? "Token cleared. The holder can check in again." : "");
-  return layout("Ticket administration", `<main class="main">
-    <h1>Ticket administration</h1>
-    <section class="panel admin-section" aria-labelledby="redeem-heading">
-      <h2 id="redeem-heading">Redeem a prize</h2>
-      <form method="post" action="/admin/redeem" class="credentials">
-        <video id="scan-preview" width="240" autoplay muted playsinline hidden></video>
-        <span role="status" id="scan-feedback"></span>
-        <label for="barcode">Prize barcode</label>
-        <div class="scan-actions">
-          <input id="barcode" name="barcode" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" required>
-          <button type="submit">Redeem prize</button>
-          <button type="button" id="scan-camera">Scan with camera</button>
-        </div>
-      </form>
-    </section>
-    <section class="admin-section" aria-labelledby="ticket-heading">
-      <h2 id="ticket-heading">Tickets</h2>
-      ${feedback ? `<p role="status">${feedback}</p>` : ""}
-      ${table}${pagination}
-    </section>
+
+  return layout("Tickets", `<main class="main">${heading}
+    ${feedback ? `<p role="status">${feedback}</p>` : ""}
+    ${rows.length ? `<div class="ticket-list">${rows.join("")}</div>` : '<p class="hint">No tickets on this page.</p>'}
+    ${pagination}
   </main>`, { signedIn: true });
 }
 
