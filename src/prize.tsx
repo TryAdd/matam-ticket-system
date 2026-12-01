@@ -46,7 +46,7 @@ export function usePrize(ticket:Ticket|null, restore:(value:Ticket)=>void) {
 }
 
 export function Winner() {
-  return <section className="winner" role="status"><div aria-hidden="true" className="sparkles">{Array.from({length:52},(_,i)=>
+  return <div className="winner" aria-hidden="true"><div aria-hidden="true" className="sparkles">{Array.from({length:52},(_,i)=>
     <span key={i} style={{left:(i*37%100)+"%",top:(i*53%100)+"%","--delay":-(i%9)/3+"s","--size":(8+i%5*4)+"px"} as CSSProperties}>✦</span>)}</div>
-    <div className="winner-copy"><span aria-hidden="true">✦</span><h1>Congratulations!</h1><p>You won a prize.</p></div></section>;
+    <img src="/congratulations.svg" alt="" className="winning-art" /></div>;
 }

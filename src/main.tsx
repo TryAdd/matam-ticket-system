@@ -29,6 +29,7 @@ function App() {
   const hasNavigated = useRef(false);
 
   const showTicket = Boolean(ticket);
+  const hasWon = Boolean(ticket && celebrated === ticket.number);
   const isReady = stage === "complete";
 
   useEffect(() => {
@@ -78,13 +79,14 @@ function App() {
       </header>
 
       <main className="page-main">
-        {ticket && celebrated === ticket.number ? <Winner/> : showTicket && ticket ? (
-          <section className={prize?.won ? "ticket-page cutting" : "ticket-page"} aria-labelledby="page-heading">
-            <h1 className="ticket-page__heading" id="page-heading" ref={headingRef} tabIndex={-1}>Your ticket</h1>
+        {showTicket && ticket ? (
+          <section className={hasWon ? "ticket-page winning-ticket" : prize?.won ? "ticket-page cutting" : "ticket-page"} aria-labelledby="page-heading">
+            {hasWon && <Winner />}
+            <h1 className="ticket-page__heading" id="page-heading" ref={headingRef} tabIndex={-1}>{hasWon ? "You won a prize!" : "Your ticket"}</h1>
             <ReceiptPrinter.Root stage={stage}>
               <ReceiptPrinter.Machine>
                 <ReceiptPrinter.Screen>
-                  <ReceiptPrinter.Status />
+                  <ReceiptPrinter.Status>{prize?.won ? "Congratulations" : undefined}</ReceiptPrinter.Status>
                 </ReceiptPrinter.Screen>
               </ReceiptPrinter.Machine>
               <ReceiptPrinter.Output>
@@ -99,7 +101,7 @@ function App() {
                     </div>
                   </div>
                   <div className="paper-footer">
-                    {prize ? <Barcode code={prize.barcode}/> : <span role="status">Loading barcode…</span>}
+                    {hasWon ? <strong className="winning-stub">✦ Winning ticket ✦</strong> : prize ? <Barcode code={prize.barcode}/> : <span role="status">Loading barcode…</span>}
                   </div>
                 </ReceiptPrinter.Paper>
               </ReceiptPrinter.Output>
