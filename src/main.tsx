@@ -107,19 +107,17 @@ function App() {
       <main className="page-main">
         {hasWon && ticket ? (
           <section className={cutFinished === ticket.number ? "winner-page winner-page--reveal" : "winner-page"} aria-labelledby="page-heading">
-            {cutFinished === ticket.number && (
-              <div className="winner-confetti" aria-hidden="true">
-                {Array.from({ length: 36 }, (_, index) => (
-                  <span key={index} style={{
-                    "--left": `${(index * 37 % 99) + 1}%`,
-                    "--drift": `${(index * 47 % 113) - 56}px`,
-                    "--delay": `${index * 23 % 420}ms`,
-                    "--duration": `${1300 + index * 137 % 800}ms`,
-                    "--spin": `${index % 2 ? 420 : -420}deg`,
-                  } as CSSProperties} />
-                ))}
-              </div>
-            )}
+            <div className="winner-confetti" aria-hidden="true">
+              {Array.from({ length: 36 }, (_, index) => (
+                <span key={index} style={{
+                  "--left": `${(index * 37 % 99) + 1}%`,
+                  "--drift": `${(index * 47 % 113) - 56}px`,
+                  "--delay": `${-(index * 83 % 1300)}ms`,
+                  "--duration": `${1300 + index * 137 % 800}ms`,
+                  "--spin": `${index % 2 ? 420 : -420}deg`,
+                } as CSSProperties} />
+              ))}
+            </div>
             <div className="winner-page__emblem" aria-hidden="true">
               <span className="winner-page__check" />
             </div>
