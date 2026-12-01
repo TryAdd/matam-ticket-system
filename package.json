@@ -13,7 +13,8 @@
     "libphonenumber-js": "^1.13.17",
     "motion": "^12.23.26",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "react-parallax-tilt": "^1.7.363"
   },
   "devDependencies": {
     "@types/react": "^19.2.7",

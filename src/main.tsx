@@ -89,12 +89,14 @@ function App() {
               <ReceiptPrinter.Output>
                 <ReceiptPrinter.Paper tabIndex={-1} ref={resultRef}
                   aria-label={`Ticket number ${ticket.number} for ${ticket.name}`}>
-                  <div className="paper-heading"><TicketIcon aria-hidden="true" size={17} weight="fill" /> The Counter</div>
-                  <div className="paper-rule" />
-                  <span className="paper-label">TICKET NUMBER</span>
-                  <strong className="paper-number">#{String(ticket.number).padStart(3, "0")}</strong>
-                  <span className="paper-name">{ticket.name}</span>
-                  <div className="paper-rule" />
+                  <div className="paper-body">
+                    <div className="paper-heading"><TicketIcon aria-hidden="true" size={17} weight="fill" /> The Counter</div>
+                    <div className="paper-details">
+                      <span className="paper-label">TICKET NUMBER</span>
+                      <strong className="paper-number">#{String(ticket.number).padStart(3, "0")}</strong>
+                      <span className="paper-name">{ticket.name}</span>
+                    </div>
+                  </div>
                   <div className="paper-footer">
                     <time dateTime={ticket.issuedAt.toISOString()}>{dateFormatter.format(ticket.issuedAt)}</time>
                     <span><CheckIcon size={13} weight="bold" aria-hidden="true" /> Issued</span>
