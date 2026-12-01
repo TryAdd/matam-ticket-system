@@ -1,7 +1,7 @@
 import { decryptTicketDetails } from "./ticket-details.mjs";
 
 export const lifetime = 12 * 60 * 60 * 1000;
-export const activeTicket = "SELECT * FROM tickets WHERE request_id = ? AND issued_at > ? ORDER BY id DESC LIMIT 1";
+export const activeTicket = "SELECT * FROM tickets WHERE request_id = ? AND issued_at > ? AND cleared_at IS NULL ORDER BY id DESC LIMIT 1";
 
 export function browserToken(request) {
   return request.headers.get("Cookie")?.match(/(?:^|; )ticket_holder=([a-f0-9-]{36})(?:;|$)/)?.[1];

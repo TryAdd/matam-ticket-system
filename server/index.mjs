@@ -15,7 +15,7 @@ const encoder = new TextEncoder();
 const insertTicket = `
   INSERT INTO tickets (phone_key, request_id, issued_at, details)
   SELECT ?1, ?2, ?3, ?4
-  WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE phone_key = ?1 OR (request_id = ?2 AND issued_at > ?5))
+  WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE phone_key = ?1 OR (request_id = ?2 AND issued_at > ?5 AND cleared_at IS NULL))
   ON CONFLICT(phone_key) DO NOTHING
   RETURNING id, issued_at
 `;
@@ -184,7 +184,7 @@ export default {
       return handleAdmin(request, env);
     }
     if (url.pathname === "/api/ticket-status" && request.method === "GET") return ticketStatus(request,env);
-    if (url.pathname === "/admin/redeem") return handleAdmin(request,env);
+    if (url.pathname === "/admin/redeem" || url.pathname === "/admin/clear") return handleAdmin(request,env);
     if (url.pathname === ticketPath) return issueTicket(request, env, url);
     if (url.pathname.startsWith("/api/")) return error("not_found", 404);
     return serveAsset(request);

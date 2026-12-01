@@ -17,7 +17,7 @@ export function Barcode({code}: {code:string}) {
   </svg>;
 }
 
-export function usePrize(ticket:Ticket|null, restore:(value:Ticket)=>void) {
+export function usePrize(ticket:Ticket|null, restore:(value:Ticket)=>void, endSession: () => void) {
   const [prize,setPrize] = useState<{number:number,barcode:string,won:boolean}|null>(null);
   useEffect(() => {
     let stopped = false;
@@ -34,13 +34,16 @@ export function usePrize(ticket:Ticket|null, restore:(value:Ticket)=>void) {
         if (saved && /^\d{13}$/.test(data.barcode)) {
           if (!ticket || saved.number !== ticket.number) restore(saved);
           setPrize(data);
-          if (data.won) return;
-        } else setPrize(null);
+        } else if (data === null) {
+          setPrize(null);
+          if (ticket) endSession();
+          return;
+        }
       } catch { /* Retry a temporary connection failure. */ }
       if (!stopped && ticket) timer = setTimeout(update,3000);
     }
     void update();
     return () => { stopped=true; clearTimeout(timer); };
-  },[ticket,restore]);
+  },[ticket,restore,endSession]);
   return prize?.number === ticket?.number ? prize : null;
 }

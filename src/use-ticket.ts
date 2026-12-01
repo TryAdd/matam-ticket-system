@@ -235,10 +235,10 @@ export function useTicket() {
     setStage("complete");
   }, []);
 
-  function endSession() {
+  const endSession = useCallback(() => {
     clearTicketSession();
     reset();
-  }
+  }, [reset]);
 
   return { ticket, stage, errors, generalError, isSubmitting, handleSubmit, clearError, endSession, restore };
 }
