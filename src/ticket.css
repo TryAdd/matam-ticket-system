@@ -294,7 +294,8 @@
 }
 
 .prize-barcode { display:block; width:min(100%, 13rem); height:auto; }
-.paper-footer:has(.prize-barcode) { padding:.22rem .65rem; }
+.paper-footer:has(.prize-barcode) { padding: .65rem .9rem; }
+.paper-footer .prize-barcode { width: min(100%, 9rem); }
 /* Keep the upper sheet in place while the barcode stub falls away. */
 .receipt-printer__paper {
   --ticket-stub: 3.5rem;
@@ -305,7 +306,7 @@
 .paper-body, .paper-footer {
   position: relative;
   isolation: isolate;
-  background: #000;
+  background: #feca1e;
   --cut: 13px;
   clip-path: var(--outline);
 }
@@ -318,11 +319,9 @@
 .paper-body::before, .paper-footer::before {
   content: "";
   position: absolute;
-  inset: 2px;
-  z-index: -1;
+  inset: 8px;
+  border: 2px solid #000;
   pointer-events: none;
-  clip-path: var(--outline);
-  background: #feca1e;
 }
 .cutting .paper-footer { transform-origin: left top; animation: tear-stub .9s ease-in forwards; }
 @keyframes tear-stub {
