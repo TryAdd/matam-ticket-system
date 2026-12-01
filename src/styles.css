@@ -139,8 +139,6 @@ h1:focus { outline: none; }
 .action:active { transform: translateY(1px); }
 .action-secondary { background: #222c2f; color: var(--text); border-color: #a5b8ba50; }
 .action-secondary:hover { background: #2c3a3d; border-color: #7da4a9; }
-.privacy { margin: 20px 0 0; display: flex; justify-content: center; align-items: flex-start; gap: 7px; color: var(--muted); font-size: .875rem; }
-.privacy svg { flex: none; margin-top: .15em; }
 
 @media (max-width: 540px) {
   .site-header { width: calc(100% - 40px); min-height: 65px; }
