@@ -5,10 +5,12 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   createContext,
   useContext,
+  useSyncExternalStore,
   type ComponentPropsWithoutRef,
   type ComponentPropsWithRef,
   type ReactNode,
 } from "react";
+import Tilt from "react-parallax-tilt";
 
 export type ReceiptPrinterStage = "processing" | "printing" | "complete";
 export type ReceiptFeedMotion = "smooth" | "stepped";
@@ -46,18 +48,22 @@ const ReceiptPrinterContext = createContext<ReceiptPrinterContextValue | null>(
 const easeOut = [0.23, 1, 0.32, 1] as const;
 const easeInOut = [0.77, 0, 0.175, 1] as const;
 
-const receiptToothCount = 40;
-const receiptToothDepth = 4;
-const receiptToothPoints = Array.from(
-  { length: receiptToothCount * 2 },
-  (_, index) => {
-    const x = 100 - ((index + 1) * 100) / (receiptToothCount * 2);
-    const y = index % 2 === 0 ? "100%" : `calc(100% - ${receiptToothDepth}px)`;
+const hoverTiltMedia =
+  "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
 
-    return `${x}% ${y}`;
-  },
-).join(", ");
-const receiptClipPath = `polygon(0 0, 100% 0, 100% calc(100% - ${receiptToothDepth}px), ${receiptToothPoints})`;
+function subscribeToHoverTilt(listener: () => void) {
+  const media = window.matchMedia(hoverTiltMedia);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+
+function getHoverTiltSnapshot() {
+  return window.matchMedia(hoverTiltMedia).matches;
+}
+
+function getServerHoverTiltSnapshot() {
+  return false;
+}
 
 const paperHidden = "translateY(calc(-100% + 2px))";
 const paperVisible = "translateY(0%)";
@@ -256,13 +262,28 @@ function ReceiptPrinterStatus({
   );
 }
 
-function ReceiptPrinterPaper({ className, style, ...props }: ReceiptPrinterPaperProps) {
+function ReceiptPrinterPaper({ className, ...props }: ReceiptPrinterPaperProps) {
+  const { stage } = useReceiptPrinter("ReceiptPrinter.Paper");
+  const canTilt = useSyncExternalStore(
+    subscribeToHoverTilt,
+    getHoverTiltSnapshot,
+    getServerHoverTiltSnapshot,
+  );
+  const tiltEnabled = stage === "complete" && canTilt;
+
   return (
-    <article
-      className={withClassName("receipt-printer__paper", className)}
-      style={{ clipPath: receiptClipPath, ...style }}
-      {...props}
-    />
+    <Tilt
+      className="receipt-printer__ticket"
+      perspective={1100}
+      tiltEnable={tiltEnabled}
+      tiltMaxAngleX={6}
+      tiltMaxAngleY={6}
+      scale={tiltEnabled ? 1.018 : 1}
+      transitionEasing="cubic-bezier(0.23, 1, 0.32, 1)"
+      transitionSpeed={220}
+    >
+      <article className={withClassName("receipt-printer__paper", className)} {...props} />
+    </Tilt>
   );
 }
 
