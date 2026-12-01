@@ -206,14 +206,6 @@
   padding: clamp(.75rem, 5vw, 1.5rem) .85rem;
 }
 
-.paper-body::after {
-  position: absolute;
-  inset: auto calc(var(--ticket-notch) + 6px) 1px;
-  border-bottom: 1px dashed currentColor;
-  opacity: .3;
-  content: "";
-}
-
 .paper-heading,
 .paper-footer,
 .paper-footer > span {
@@ -310,12 +302,27 @@
   background: transparent;
   clip-path: none;
 }
-.paper-body, .paper-footer { background-color: #feca1e; }
+.paper-body, .paper-footer {
+  position: relative;
+  isolation: isolate;
+  background: #000;
+  --cut: 13px;
+  clip-path: var(--outline);
+}
 .paper-body {
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 13px 100%, 0 calc(100% - 13px));
+  --outline: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
 }
 .paper-footer {
-  clip-path: polygon(13px 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 0 100%, 0 13px);
+  --outline: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%, 0 var(--cut));
+}
+.paper-body::before, .paper-footer::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  pointer-events: none;
+  clip-path: var(--outline);
+  background: #feca1e;
 }
 .cutting .paper-footer { transform-origin: left top; animation: tear-stub .9s ease-in forwards; }
 @keyframes tear-stub {
@@ -323,5 +330,4 @@
   100% { transform: translate(12%,85%) rotate(15deg); opacity: 0; }
 }
 .winning-ticket .ticket-page__heading { color: #ffe291; }
-.winning-ticket .paper-body::after { border: 0; }
 @media (prefers-reduced-motion: reduce) { .cutting .paper-footer { visibility: hidden; } }
