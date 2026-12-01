@@ -1,4 +1,4 @@
-import { Barcode, usePrize, Winner } from "./prize";
+import { Barcode, usePrize } from "./prize";
 import {
   PhoneIcon,
   TicketIcon,
@@ -16,12 +16,16 @@ const ticketPath = "/ticket/";
 function App() {
   const { ticket, stage, errors, generalError, isSubmitting, handleSubmit, clearError, restore } = useTicket();
   const prize = usePrize(ticket, restore);
-  const [celebrated,setCelebrated] = useState<number|null>(null);
+  const [cutFinished, setCutFinished] = useState<number | null>(null);
+  const lastIntactTicket = useRef<number | null>(null);
   useEffect(() => {
-    if (!prize?.won) return;
-    const timer = setTimeout(() => setCelebrated(prize.number), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 950);
-    return () => clearTimeout(timer);
-  },[prize]);
+    if (!prize) return;
+    if (!prize.won) {
+      lastIntactTicket.current = prize.number;
+      return;
+    }
+
+  }, [prize]);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const resultRef = useRef<HTMLElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -29,7 +33,9 @@ function App() {
   const hasNavigated = useRef(false);
 
   const showTicket = Boolean(ticket);
-  const hasWon = Boolean(ticket && celebrated === ticket.number);
+  const cutting = Boolean(prize?.won && lastIntactTicket.current === prize.number &&
+    cutFinished !== prize.number && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const hasWon = Boolean(prize?.won && !cutting);
   const isReady = stage === "complete";
 
   useEffect(() => {
@@ -80,8 +86,7 @@ function App() {
 
       <main className="page-main">
         {showTicket && ticket ? (
-          <section className={hasWon ? "ticket-page winning-ticket" : prize?.won ? "ticket-page cutting" : "ticket-page"} aria-labelledby="page-heading">
-            {hasWon && <Winner />}
+          <section className={hasWon ? "ticket-page winning-ticket" : cutting ? "ticket-page cutting" : "ticket-page"} aria-labelledby="page-heading">
             <h1 className="ticket-page__heading" id="page-heading" ref={headingRef} tabIndex={-1}>{hasWon ? "You won a prize!" : "Your ticket"}</h1>
             <ReceiptPrinter.Root stage={stage}>
               <ReceiptPrinter.Machine>
@@ -100,9 +105,9 @@ function App() {
                       <span className="paper-name">{ticket.name}</span>
                     </div>
                   </div>
-                  <div className="paper-footer">
-                    {hasWon ? <strong className="winning-stub">✦ Winning ticket ✦</strong> : prize ? <Barcode code={prize.barcode}/> : <span role="status">Loading barcode…</span>}
-                  </div>
+                  {!hasWon && prize && <div className="paper-footer" onAnimationEnd={event => {
+                    if (event.animationName === "tear-stub") setCutFinished(prize.number);
+                  }}><Barcode code={prize.barcode} /></div>}
                 </ReceiptPrinter.Paper>
               </ReceiptPrinter.Output>
             </ReceiptPrinter.Root>
