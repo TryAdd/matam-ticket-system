@@ -20,7 +20,7 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
 });
 
 function App() {
-  const { ticket, stage, errors, generalError, isSubmitting, handleSubmit, clearError, endSession } = useTicket();
+  const { ticket, stage, errors, generalError, isSubmitting, handleSubmit, clearError } = useTicket();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const resultRef = useRef<HTMLElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -104,13 +104,6 @@ function App() {
                 </ReceiptPrinter.Paper>
               </ReceiptPrinter.Output>
             </ReceiptPrinter.Root>
-            {isReady && (
-              <button className="action action-secondary ticket-page__action" type="button"
-                onClick={() => {
-                  hasNavigated.current = true;
-                  endSession();
-                }}>End session</button>
-            )}
           </section>
         ) : (
           <section className="entry" aria-labelledby="page-heading">
