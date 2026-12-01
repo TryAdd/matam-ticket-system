@@ -413,6 +413,7 @@
     animation: winner-confetti-fall var(--duration) var(--delay) linear infinite;
   }
 
+  .winner-confetti--once span { animation-iteration-count: 1; animation-fill-mode: forwards; }
   .winner-confetti span:nth-child(3n) { background: #52dfbc; }
   .winner-confetti span:nth-child(3n + 1) { background: #ffe8b8; }
   .winner-confetti span:nth-child(4n) { width: .29rem; height: .48rem; }

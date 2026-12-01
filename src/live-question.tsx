@@ -1,3 +1,4 @@
+import { WinnerConfetti } from "./winner-confetti";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type Question = {
@@ -112,7 +113,12 @@ export function LiveQuestion() {
           <span>{question.total ? `Question ${question.number} of ${question.total}` : "Live question"}</span>
           <form method="dialog"><button className="question-close" type="submit" aria-label="Close question">×</button></form>
         </div>
-        <h2 id="live-question-title">{question.prompt}</h2>
+        {question.total === 5 && question.status === "won" && shown.current === question.id && (
+          <WinnerConfetti key={question.id} once />
+        )}
+        <h2 id="live-question-title">
+          {question.total === 5 && question.status === "won" ? "Congratulations!" : question.prompt}
+        </h2>
         {open ? (
           <form className="live-question__form" onSubmit={submit} key={question.id}>
             <p className="live-question__time">{seconds}s remaining</p>
