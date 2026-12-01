@@ -168,23 +168,11 @@
 }
 
 .receipt-printer__paper {
-  --ticket-notch: 13px;
-  --ticket-stub: 24%;
+  --ticket-stub: 4.25rem;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) var(--ticket-stub);
+  grid-template-rows: minmax(min-content, 1fr) var(--ticket-stub);
   aspect-ratio: 4 / 5;
   min-width: 0;
-  background: linear-gradient(145deg, rgb(255 255 255 / 10%), transparent 42%), #feca1e;
-  clip-path: polygon(
-    0 0, 100% 0,
-    100% calc(100% - var(--ticket-stub) - var(--ticket-notch)),
-    calc(100% - var(--ticket-notch)) calc(100% - var(--ticket-stub)),
-    100% calc(100% - var(--ticket-stub) + var(--ticket-notch)),
-    100% 100%, 0 100%,
-    0 calc(100% - var(--ticket-stub) + var(--ticket-notch)),
-    var(--ticket-notch) calc(100% - var(--ticket-stub)),
-    0 calc(100% - var(--ticket-stub) - var(--ticket-notch))
-  );
   color: #171714;
   font: 500 .875rem/1.35 var(--mono);
   text-align: center;
@@ -203,7 +191,7 @@
   align-items: center;
   min-width: 0;
   min-height: 0;
-  padding: clamp(.75rem, 5vw, 1.5rem) .85rem;
+  padding: 1.3rem 1.25rem 1.1rem;
 }
 
 .paper-heading,
@@ -216,13 +204,15 @@
 }
 
 .paper-heading {
-  font-weight: 600;
+  font-family: var(--display);
+  font-weight: 800;
+  letter-spacing: -.025em;
 }
 
 .paper-details {
   display: grid;
   justify-items: center;
-  gap: .66rem;
+  gap: .45rem;
   min-width: 0;
   max-width: 100%;
   margin-block: auto;
@@ -239,7 +229,7 @@
   font-size: clamp(2rem, 13vw, 4.5rem);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -.105em;
+  letter-spacing: -.08em;
   line-height: 1;
   padding-right: .105em;
 }
@@ -263,10 +253,8 @@
   .receipt-printer__paper {
     aspect-ratio: auto;
     min-height: min(19rem, 47svh);
-    grid-template-rows: 1fr auto;
-    --ticket-stub: 2.75rem;
   }
-  .paper-body { padding-block: .75rem; }
+  .paper-body { padding-block: 1rem; }
   .paper-details { gap: .25rem; }
   .paper-footer { min-height: var(--ticket-stub); }
 }
@@ -293,36 +281,49 @@
   .receipt-printer__spinner { animation: none; }
 }
 
-.prize-barcode { display:block; width:min(100%, 13rem); height:auto; }
-.paper-footer:has(.prize-barcode) { padding: .65rem .9rem; }
-.paper-footer .prize-barcode { width: min(100%, 9rem); }
-/* Keep the upper sheet in place while the barcode stub falls away. */
-.receipt-printer__paper {
-  --ticket-stub: 3.5rem;
-  grid-template-rows: minmax(min-content, 1fr) var(--ticket-stub);
-  background: transparent;
-  clip-path: none;
+.prize-barcode {
+  display: block;
+  width: min(100%, 12rem);
+  height: auto;
 }
+
+/* Keep each section and its frame together as the stub tears away. */
 .paper-body, .paper-footer {
   position: relative;
-  isolation: isolate;
-  background: #feca1e;
-  --cut: 13px;
+  --cut: 10px;
   clip-path: var(--outline);
 }
+
 .paper-body {
   --outline: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+  border-radius: .65rem .65rem 0 0;
+  background: linear-gradient(150deg, #ffe792, #feca1e 68%);
 }
+
 .paper-footer {
   --outline: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%, 0 var(--cut));
+  border-radius: 0 0 .65rem .65rem;
+  background: #ffdc62;
+  padding: .65rem 1.05rem;
 }
+
 .paper-body::before, .paper-footer::before {
   content: "";
   position: absolute;
   inset: 8px;
-  border: 2px solid #000;
+  border: 1px solid rgb(23 23 20 / 65%);
+  border-radius: .3rem;
   pointer-events: none;
 }
+
+.paper-body::after {
+  content: "";
+  position: absolute;
+  inset: auto 13px 0;
+  border-bottom: 1px dashed rgb(23 23 20 / 50%);
+}
+
+.winning-ticket .paper-body::after { display: none; }
 .cutting .paper-footer { transform-origin: left top; animation: tear-stub .9s ease-in forwards; }
 @keyframes tear-stub {
   25% { transform: rotate(4deg); }
