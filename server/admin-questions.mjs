@@ -1,24 +1,26 @@
-const type = document.querySelector('select[name="kind"]');
-const written = document.querySelector("#written-answer");
-const choices = document.querySelector("#choice-fields");
-const correct = choices.querySelector('select[name="correct-option"]');
-const options = [...choices.querySelectorAll("input")];
+for (const question of document.querySelectorAll("[data-quiz-question]")) {
+  const type = question.querySelector("[data-question-kind]");
+  const written = question.querySelector("[data-written-answer]");
+  const yesNo = question.querySelector("[data-yes-no]");
+  const choices = question.querySelector("[data-choice-fields]");
+  const correct = choices.querySelector("select");
+  const options = [...choices.querySelectorAll("input")];
 
-function syncAnswerFields() {
-  const multipleChoice = type.value === "choice";
-  written.hidden = multipleChoice;
-  written.querySelector("input").disabled = multipleChoice;
-  choices.hidden = !multipleChoice;
-  choices.disabled = !multipleChoice;
-  options.forEach((option, index) => {
-    correct.options[index + 1].disabled = !option.value.trim();
-  });
-  if (correct.selectedOptions[0]?.disabled) correct.value = "";
+  function syncAnswerFields() {
+    written.hidden = type.value === "choice" || type.value === "yesno";
+    written.querySelector("input").disabled = written.hidden;
+    yesNo.hidden = yesNo.disabled = type.value !== "yesno";
+    choices.hidden = choices.disabled = type.value !== "choice";
+    options.forEach((option, index) => {
+      correct.options[index + 1].disabled = !option.value.trim();
+    });
+    if (correct.selectedOptions[0]?.disabled) correct.value = "";
+  }
+
+  type.addEventListener("change", syncAnswerFields);
+  choices.addEventListener("input", syncAnswerFields);
+  syncAnswerFields();
 }
-
-type.addEventListener("change", syncAnswerFields);
-choices.addEventListener("input", syncAnswerFields);
-syncAnswerFields();
 
 const results = document.querySelector("#question-results");
 

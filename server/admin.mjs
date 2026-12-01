@@ -1,4 +1,4 @@
-import { publishQuestion, questionTypes } from "./questions.mjs";
+import { publishQuiz, questionTypes } from "./questions.mjs";
 import { decryptTicketDetails } from "./ticket-details.mjs";
 
 const undoWindow = 5000;
@@ -61,7 +61,15 @@ const pageStyles = `
   .questions-grid h2{font-size:1.15rem;margin:0 0 1rem}
   .questions-grid select,.questions-grid textarea{font:inherit;width:100%;padding:.65rem .75rem;border:1px solid #526063;border-radius:.5rem;background:#11191c;color:#f1f6f4}
   .questions-grid textarea{min-height:5rem;resize:vertical}
-  #written-answer[hidden]{display:none}
+  .quiz-question{margin:0;padding:.8rem;border:1px solid var(--border);border-radius:.55rem}
+  .quiz-question legend{font-weight:700;color:var(--teal)}
+  .quiz-question [hidden]{display:none}
+  .quiz-question [data-yes-no]:not([hidden]){display:flex;gap:.5rem;border:0;padding:0;margin:0}
+  .quiz-question [data-yes-no] label{display:block;cursor:pointer}
+  .quiz-question [data-yes-no] input{position:absolute;opacity:0;width:1px;min-height:0}
+  .quiz-question [data-yes-no] span{display:block;padding:.55rem 1rem;border:1px solid var(--border);border-radius:.5rem}
+  .quiz-question [data-yes-no] input:checked + span{background:#23554d;border-color:var(--teal);color:#fff}
+  .quiz-question [data-yes-no] input:focus-visible + span{outline:2px solid var(--teal);outline-offset:2px}
   .choice-fields{margin:0;padding:.75rem;border:1px solid var(--border);border-radius:.55rem}
   .choice-fields:not([hidden]){display:grid;gap:.65rem}
   .question-results{padding:0;margin:0;list-style:none;display:grid;gap:.8rem}
@@ -360,39 +368,61 @@ async function dashboard(env, url, message = "") {
 
   if (questions) {
     const { results } = await env.DB.prepare(`
-      SELECT questions.prompt, questions.ends_at, questions.winner_ticket_id, tickets.details
+      SELECT 'Five-question round #' || quiz_rounds.id AS prompt, quiz_rounds.ends_at,
+        quiz_rounds.winner_ticket_id, tickets.details, quiz_rounds.questions AS queue
+      FROM quiz_rounds LEFT JOIN tickets ON tickets.id = quiz_rounds.winner_ticket_id
+      UNION ALL
+      SELECT questions.prompt, questions.ends_at, questions.winner_ticket_id, tickets.details, NULL
       FROM questions LEFT JOIN tickets ON tickets.id = questions.winner_ticket_id
-      ORDER BY questions.id DESC LIMIT 20
+      ORDER BY ends_at DESC LIMIT 20
     `).all();
+    const now = Date.now();
     const history = await Promise.all(results.map(async row => {
       const winner = row.winner_ticket_id && await decryptTicketDetails(row.details, env.TICKET_DETAILS_SECRET);
+      const queue = row.queue ? JSON.parse(row.queue) : null;
+      const elapsed = queue ? queue.at(-1).offset - (row.ends_at - now) : 0;
       const result = row.winner_ticket_id ? `Winner: ${winner?.name || "Ticket #" + row.winner_ticket_id}` :
-        row.ends_at > Date.now() ? "Waiting for the first correct answer" : "Closed · no correct answer";
+        row.ends_at <= now ? "Closed · no winner" : row.queue
+          ? `Question ${queue.filter(question => question.offset <= elapsed).length + 1} of 5 is live`
+          : "Waiting for the first correct answer";
       return `<li><strong>${escapeHtml(row.prompt)}</strong><span>${escapeHtml(result)}</span></li>`;
     }));
+    const questionFields = Array.from({length: 5}, (_, index) => {
+      const number = index + 1;
+      const prefix = `q${number}-`;
+      return `<fieldset class="quiz-question credentials" data-quiz-question>
+        <legend>Question ${number} of 5</legend>
+        <label>Question<textarea name="${prefix}prompt" maxlength="240" required></textarea></label>
+        <label>Answer type<select data-question-kind name="${prefix}kind">${Object.entries(questionTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
+        <label data-written-answer>Correct answer<input name="${prefix}answer" maxlength="160" required></label>
+        <fieldset data-yes-no hidden disabled>
+          <legend>Correct answer</legend>
+          <label><input type="radio" name="${prefix}answer" value="yes" required><span>Yes</span></label>
+          <label><input type="radio" name="${prefix}answer" value="no" required><span>No</span></label>
+        </fieldset>
+        <fieldset data-choice-fields class="choice-fields" hidden disabled>
+          <legend>Answer options</legend>
+          ${["A", "B", "C", "D"].map((letter, i) => `<label>Option ${letter}${i > 1 ? " (optional)" : ""}
+            <input name="${prefix}option-${i + 1}" maxlength="120"${i < 2 ? " required" : ""}>
+          </label>`).join("")}
+          <label>Correct option
+            <select name="${prefix}correct-option" required>
+              <option value="">Choose the correct option</option>
+              ${["A", "B", "C", "D"].map((letter, i) => `<option value="${i + 1}">${letter}</option>`).join("")}
+            </select>
+          </label>
+        </fieldset>
+        <label>Time limit in seconds<input name="${prefix}seconds" type="number" min="5" max="600" value="30" required></label>
+      </fieldset>`;
+    }).join("");
     return layout("Questions", `<main class="main">${heading}
-      ${message || url.searchParams.get("published") === "1" ? `<p role="status">${message || "Question published."}</p>` : ""}
+      ${message || url.searchParams.get("published") === "1" ? `<p role="status">${message || "Quiz published."}</p>` : ""}
       <div class="questions-grid">
         <section class="panel" aria-labelledby="new-question">
-          <h2 id="new-question">New question</h2>
+          <h2 id="new-question">New five-question quiz</h2>
           <form method="post" action="/admin/questions" class="credentials">
-            <label>Question<textarea name="prompt" maxlength="240" required></textarea></label>
-            <label>Answer type<select name="kind">${Object.entries(questionTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
-            <label id="written-answer">Correct answer<input name="answer" maxlength="160" required></label>
-            <fieldset id="choice-fields" class="choice-fields" hidden disabled>
-              <legend>Answer options</legend>
-              ${["A", "B", "C", "D"].map((letter, i) => `<label>Option ${letter}${i > 1 ? " (optional)" : ""}
-                <input name="option-${i + 1}" maxlength="120"${i < 2 ? " required" : ""}>
-              </label>`).join("")}
-              <label>Correct option
-                <select name="correct-option" required>
-                  <option value="">Choose the correct option</option>
-                  ${["A", "B", "C", "D"].map((letter, i) => `<option value="${i + 1}">${letter}</option>`).join("")}
-                </select>
-              </label>
-            </fieldset>
-            <label>Time limit in seconds<input name="seconds" type="number" min="5" max="600" value="30" required></label>
-            <button type="submit">Publish question</button>
+            ${questionFields}
+            <button type="submit">Publish quiz</button>
           </form>
         </section>
         <section class="panel" aria-labelledby="question-results-heading">
@@ -483,10 +513,10 @@ export async function handleAdmin(request, env) {
     if (url.pathname === "/admin/questions") {
       if (!await validSession(request, key)) return loginPage();
       if (method === "GET") return await dashboard(env, url);
-      if (await publishQuestion(env.DB, await request.formData())) {
+      if (await publishQuiz(env.DB, await request.formData())) {
         return new Response(null, {status: 303, headers: {Location: "/admin/questions?published=1", "Cache-Control": "no-store"}});
       }
-      return await dashboard(env, url, "Check the answer format and time limit. Only one question can be open at a time.");
+      return await dashboard(env, url, "Check all five answers and time limits. Wait for any live round to finish before publishing.");
     }
     if (url.pathname === "/admin/undo-clear") {
       if (method !== "POST") return new Response(null, {status: 405, headers: {Allow: "POST"}});
