@@ -1,3 +1,4 @@
+import { handleQuestion } from "./questions.mjs";
 import { activeTicket, browserToken, cookie, lifetime, ticketStatus } from "./prize.mjs";
 import { parseDigits, parsePhoneNumberFromString } from "libphonenumber-js/max";
 import { handleAdmin } from "./admin.mjs";
@@ -183,8 +184,9 @@ export default {
     if (url.pathname === "/admin" || url.pathname === "/admin/" || url.pathname === "/admin/logout") {
       return handleAdmin(request, env);
     }
+    if (url.pathname === "/api/question") return handleQuestion(request, env, readJson);
     if (url.pathname === "/api/ticket-status" && request.method === "GET") return ticketStatus(request,env);
-    if (url.pathname === "/admin/redeem" || url.pathname === "/admin/clear") return handleAdmin(request,env);
+    if (url.pathname === "/admin/redeem" || url.pathname === "/admin/clear" || url.pathname === "/admin/questions") return handleAdmin(request,env);
     if (url.pathname === ticketPath) return issueTicket(request, env, url);
     if (url.pathname.startsWith("/api/")) return error("not_found", 404);
     return serveAsset(request);

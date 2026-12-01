@@ -1,3 +1,4 @@
+import { publishQuestion, questionTypes } from "./questions.mjs";
 import { decryptTicketDetails } from "./ticket-details.mjs";
 
 const adminPath = "/admin";
@@ -55,6 +56,14 @@ const pageStyles = `
   #scan-feedback:empty{display:none}
   .scan-actions{display:flex;gap:.55rem;flex-wrap:wrap}
   .scan-actions input{flex:1 1 12rem}
+  .questions-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem;margin-top:1rem}
+  .questions-grid h2{font-size:1.15rem;margin:0 0 1rem}
+  .questions-grid select,.questions-grid textarea{font:inherit;width:100%;padding:.65rem .75rem;border:1px solid #526063;border-radius:.5rem;background:#11191c;color:#f1f6f4}
+  .questions-grid textarea{min-height:5rem;resize:vertical}
+  .question-results{padding:0;margin:0;list-style:none;display:grid;gap:.8rem}
+  .question-results li{padding-bottom:.75rem;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+  .question-results span{display:block;margin-top:.3rem;color:var(--teal)}
+  @media(max-width:42rem){.questions-grid{grid-template-columns:1fr}}
   .admin-tabs{display:flex;gap:.4rem;border-bottom:1px solid var(--border);margin:0 0 1rem}
   .admin-tabs a{padding:.75rem .95rem;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent}
   .admin-tabs [aria-current="page"]{border-color:var(--teal);color:var(--teal);font-weight:650}
@@ -105,7 +114,7 @@ function decodeBase64(value) {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-function layout(title, body, { signedIn = false, scanner = false, status = 200, headers } = {}) {
+function layout(title, body, { signedIn = false, scanner = false, questions = false, status = 200, headers } = {}) {
   const nonce = encodeBase64(crypto.getRandomValues(new Uint8Array(16)));
   const signOut = signedIn
     ? `<form method="post" action="${logoutPath}"><button type="submit">Sign out</button></form>`
@@ -122,7 +131,7 @@ function layout(title, body, { signedIn = false, scanner = false, status = 200, 
   <body>
     <header class="header"><span class="brand">The Counter</span>${signOut}</header>
     ${body}
-    ${signedIn ? (scanner ? '<script defer src="/admin-scanner.js"></script>' : '<script defer src="/admin-clear.js"></script>') : ""}
+    ${signedIn ? (questions ? '<script defer src="/admin-questions.js"></script>' : scanner ? '<script defer src="/admin-scanner.js"></script>' : '<script defer src="/admin-clear.js"></script>') : ""}
   </body>
 </html>`, {
     status,
@@ -331,11 +340,46 @@ async function ticketRow(ticket, secret) {
 
 async function dashboard(env, url, message = "") {
   const redeem = url.pathname === "/admin/redeem";
+  const questions = url.pathname === "/admin/questions";
   const navigation = `<nav class="admin-tabs" aria-label="Administration">
-    <a href="/admin"${redeem ? "" : ' aria-current="page"'}>Tickets</a>
+    <a href="/admin/questions"${questions ? ' aria-current="page"' : ""}>Questions</a>
+    <a href="/admin"${redeem || questions ? "" : ' aria-current="page"'}>Tickets</a>
     <a href="/admin/redeem"${redeem ? ' aria-current="page"' : ""}>Redeem prize</a>
   </nav>`;
   const heading = `<h1>Ticket administration</h1>${navigation}`;
+
+  if (questions) {
+    const { results } = await env.DB.prepare(`
+      SELECT questions.prompt, questions.ends_at, questions.winner_ticket_id, tickets.details
+      FROM questions LEFT JOIN tickets ON tickets.id = questions.winner_ticket_id
+      ORDER BY questions.id DESC LIMIT 20
+    `).all();
+    const history = await Promise.all(results.map(async row => {
+      const winner = row.winner_ticket_id && await decryptTicketDetails(row.details, env.TICKET_DETAILS_SECRET);
+      const result = row.winner_ticket_id ? `Winner: ${winner?.name || "Ticket #" + row.winner_ticket_id}` :
+        row.ends_at > Date.now() ? "Waiting for the first correct answer" : "Closed · no correct answer";
+      return `<li><strong>${escapeHtml(row.prompt)}</strong><span>${escapeHtml(result)}</span></li>`;
+    }));
+    return layout("Questions", `<main class="main">${heading}
+      ${message || url.searchParams.get("published") === "1" ? `<p role="status">${message || "Question published."}</p>` : ""}
+      <div class="questions-grid">
+        <section class="panel" aria-labelledby="new-question">
+          <h2 id="new-question">New question</h2>
+          <form method="post" action="/admin/questions" class="credentials">
+            <label>Question<textarea name="prompt" maxlength="240" required></textarea></label>
+            <label>Answer type<select name="kind">${Object.entries(questionTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
+            <label>Correct answer<input name="answer" maxlength="160" required></label>
+            <label>Time limit in seconds<input name="seconds" type="number" min="5" max="600" value="30" required></label>
+            <button type="submit">Publish question</button>
+          </form>
+        </section>
+        <section class="panel" aria-labelledby="question-results-heading">
+          <h2 id="question-results-heading">Results</h2>
+          <div id="question-results" aria-live="polite">${history.length ? `<ul class="question-results">${history.join("")}</ul>` : "<p>No questions published yet.</p>"}</div>
+        </section>
+      </div>
+    </main>`, { signedIn: true, questions: true });
+  }
 
   if (redeem) {
     return layout("Redeem prize", `<main class="main">${heading}
@@ -395,6 +439,14 @@ export async function handleAdmin(request, env) {
 
   try {
     const key = await hmacKey(env.ADMIN_SESSION_SECRET);
+    if (url.pathname === "/admin/questions") {
+      if (!await validSession(request, key)) return loginPage();
+      if (method === "GET") return await dashboard(env, url);
+      if (await publishQuestion(env.DB, await request.formData())) {
+        return new Response(null, {status: 303, headers: {Location: "/admin/questions?published=1", "Cache-Control": "no-store"}});
+      }
+      return await dashboard(env, url, "Check the answer format and time limit. Only one question can be open at a time.");
+    }
     if (url.pathname === "/admin/clear") {
       if (method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
       if (!await validSession(request, key)) return loginPage();

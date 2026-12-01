@@ -1,0 +1,131 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
+type Question = {
+  id: number;
+  prompt: string;
+  kind: "text" | "number" | "yesno";
+  remaining: number;
+  status: "open" | "won" | "closed" | "expired";
+};
+
+function sessionHeaders() {
+  try {
+    return { "X-Ticket-Session": localStorage.getItem("counter-ticket:request-id") || "" };
+  } catch {
+    return { "X-Ticket-Session": "" };
+  }
+}
+
+export function LiveQuestion() {
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [deadline, setDeadline] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const [feedback, setFeedback] = useState("");
+  const [sending, setSending] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const shown = useRef<number | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const response = await fetch("/api/question", {headers: sessionHeaders(), signal: controller.signal});
+        if (response.ok) {
+          const latest: Question | null = await response.json();
+          if (!controller.signal.aborted) {
+            setQuestion(latest);
+            setDeadline(Date.now() + (latest?.remaining ?? 0));
+            setNow(Date.now());
+          }
+        }
+      } catch {
+        // Retry on the next poll.
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(poll, 1500);
+      }
+    }
+    void poll();
+    const clock = setInterval(() => setNow(Date.now()), 250);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      clearInterval(clock);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (question?.status === "open" && shown.current !== question.id) {
+      shown.current = question.id;
+      setFeedback("");
+      if (!dialog.current?.open) dialog.current?.showModal();
+    }
+  }, [question]);
+
+  if (!question) return null;
+  const currentQuestion = question;
+  const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const open = question.status === "open" && seconds > 0;
+  const result = question.status === "won" ? "You were first to answer correctly!" :
+    question.status === "closed" ? "Someone already answered correctly." : "Time is up.";
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!open || sending) return;
+    const answer = new FormData(event.currentTarget).get("answer");
+    setSending(true);
+    setFeedback("");
+    try {
+      const response = await fetch("/api/question", {
+        method: "POST",
+        headers: { ...sessionHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({id: currentQuestion.id, answer}),
+      });
+      const data = await response.json();
+      if (data?.status === "won" || data?.status === "closed") {
+        setQuestion(latest => latest?.id === currentQuestion.id ? {...latest, status: data.status} : latest);
+      } else {
+        setFeedback(data?.status === "incorrect" ? "That answer is incorrect. Try again." :
+          data?.status === "invalid" ? "Enter a valid answer for this question." : "Couldn’t submit your answer. Try again.");
+      }
+    } catch {
+      setFeedback("Couldn’t submit your answer. Try again.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <>
+      {open && (
+        <button className="question-reopen" type="button" onClick={() => dialog.current?.showModal()}>
+          Open live question
+        </button>
+      )}
+      <dialog className="live-question" ref={dialog} aria-labelledby="live-question-title">
+        <div className="live-question__header">
+          <span>Live question</span>
+          <form method="dialog"><button className="question-close" type="submit" aria-label="Close question">×</button></form>
+        </div>
+        <h2 id="live-question-title">{question.prompt}</h2>
+        {open ? (
+          <form className="live-question__form" onSubmit={submit} key={question.id}>
+            <p className="live-question__time">{seconds}s remaining</p>
+            {question.kind === "yesno" ? (
+              <fieldset><legend>Your answer</legend>
+                <label><input type="radio" name="answer" value="yes" required /> Yes</label>
+                <label><input type="radio" name="answer" value="no" required /> No</label>
+              </fieldset>
+            ) : (
+              <label>Your answer
+                <input name="answer" inputMode={question.kind === "number" ? "decimal" : "text"} maxLength={160} required />
+              </label>
+            )}
+            <button className="action" type="submit" disabled={sending}>{sending ? "Sending…" : "Submit answer"}</button>
+            {feedback && <p role="status">{feedback}</p>}
+          </form>
+        ) : <p role="status">{result}</p>}
+      </dialog>
+    </>
+  );
+}
