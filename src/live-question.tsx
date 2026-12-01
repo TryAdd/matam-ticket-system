@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 type Question = {
   id: number;
   prompt: string;
-  kind: "text" | "number" | "yesno";
+  kind: "text" | "number" | "yesno" | "choice";
+  options?: string[];
   remaining: number;
   status: "open" | "won" | "closed" | "expired";
 };
@@ -111,10 +112,15 @@ export function LiveQuestion() {
         {open ? (
           <form className="live-question__form" onSubmit={submit} key={question.id}>
             <p className="live-question__time">{seconds}s remaining</p>
-            {question.kind === "yesno" ? (
-              <fieldset><legend>Your answer</legend>
-                <label><input type="radio" name="answer" value="yes" required /> Yes</label>
-                <label><input type="radio" name="answer" value="no" required /> No</label>
+            {question.kind === "choice" || question.kind === "yesno" ? (
+              <fieldset className={question.kind === "choice" ? "question-options" : undefined}>
+                <legend>Your answer</legend>
+                {(question.kind === "choice" ? question.options ?? [] : ["Yes", "No"]).map((option, index) => (
+                  <label key={index}>
+                    <input type="radio" name="answer" value={question.kind === "choice" ? String(index + 1) : option.toLowerCase()} required />
+                    <span>{option}</span>
+                  </label>
+                ))}
               </fieldset>
             ) : (
               <label>Your answer

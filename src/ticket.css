@@ -457,3 +457,5 @@
 .question-close, .question-reopen { border: 1px solid #526063; border-radius: .45rem; background: #24373a; color: var(--teal); }
 .question-close { min-width: 2.75rem; min-height: 2.75rem; font-size: 1.25rem; }
 .question-reopen { position: fixed; bottom: 1rem; right: 1rem; z-index: 6; padding: .65rem .85rem; }
+.live-question .question-options { display: grid; gap: .5rem; min-width: 0; }
+.question-options span { overflow-wrap: anywhere; }

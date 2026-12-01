@@ -1,6 +1,6 @@
 import { activeTicket, browserToken, lifetime } from "./prize.mjs";
 
-export const questionTypes = { text: "Short text", number: "Number", yesno: "Yes or no" };
+export const questionTypes = { text: "Short text", number: "Number", yesno: "Yes or no", choice: "Multiple choice" };
 
 function normalizedAnswer(kind, answer) {
   if (typeof answer !== "string" || answer.length > 160) return null;
@@ -17,19 +17,28 @@ export async function publishQuestion(db, form) {
   const prompt = form.get("prompt");
   const kind = form.get("kind");
   const seconds = Number(form.get("seconds"));
-  const answer = normalizedAnswer(kind, form.get("answer"));
+  const options = kind === "choice"
+    ? Array.from({ length: 4 }, (_, i) => String(form.get(`option-${i + 1}`) ?? "").trim())
+    : null;
+  const answer = kind === "choice" ? form.get("correct-option") : normalizedAnswer(kind, form.get("answer"));
+  if (options) {
+    while (options.length && !options.at(-1)) options.pop();
+    if (options.length < 2 || options.some(option => !option || option.length > 120) ||
+        new Set(options.map(option => normalizedAnswer("text", option))).size !== options.length ||
+        !/^[1-4]$/.test(answer ?? "") || Number(answer) > options.length) return false;
+  }
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 240 ||
       !Object.hasOwn(questionTypes, kind) || !answer || !Number.isInteger(seconds) || seconds < 5 || seconds > 600) {
     return false;
   }
   const now = Date.now();
   const result = await db.prepare(`
-    INSERT INTO questions (prompt, kind, correct_answer, ends_at)
-    SELECT ?, ?, ?, ? WHERE NOT EXISTS (
+    INSERT INTO questions (prompt, kind, correct_answer, ends_at, options)
+    SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (
       SELECT 1 FROM questions WHERE ends_at > ? AND winner_ticket_id IS NULL
     )
     RETURNING id
-  `).bind(prompt.trim(), kind, answer, now + seconds * 1000, now).first();
+  `).bind(prompt.trim(), kind, answer, now + seconds * 1000, options ? JSON.stringify(options) : null, now).first();
   return Boolean(result);
 }
 
@@ -47,11 +56,12 @@ export async function handleQuestion(request, env, readJson) {
   if (!ticket) return json(null, submitting ? 401 : 200);
 
   const current = await env.DB.prepare(`
-    SELECT id, prompt, kind, ends_at, winner_ticket_id FROM questions ORDER BY id DESC LIMIT 1
+    SELECT id, prompt, kind, ends_at, options, winner_ticket_id FROM questions ORDER BY id DESC LIMIT 1
   `).first();
+  const options = current?.options ? JSON.parse(current.options) : [];
   if (!submitting) {
     return json(current && {
-      id: current.id, prompt: current.prompt, kind: current.kind, endsAt: current.ends_at,
+      id: current.id, prompt: current.prompt, kind: current.kind, options, endsAt: current.ends_at,
       remaining: Math.max(0, current.ends_at - Date.now()),
       status: current.winner_ticket_id === ticket.id ? "won" : current.winner_ticket_id ? "closed" :
         current.ends_at <= Date.now() ? "expired" : "open",
@@ -63,7 +73,9 @@ export async function handleQuestion(request, env, readJson) {
   if (!current || current.id !== body?.id || current.ends_at <= now || current.winner_ticket_id) {
     return json({status: "closed"}, 409);
   }
-  const answer = normalizedAnswer(current.kind, body.answer);
+  const answer = current.kind === "choice"
+    ? (typeof body.answer === "string" && /^[1-4]$/.test(body.answer) && Number(body.answer) <= options.length ? body.answer : null)
+    : normalizedAnswer(current.kind, body.answer);
   if (answer === null) return json({status: "invalid"}, 400);
 
   const winner = await env.DB.prepare(`
