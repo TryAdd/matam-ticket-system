@@ -331,3 +331,20 @@
 }
 .winning-ticket .ticket-page__heading { color: #ffe291; }
 @media (prefers-reduced-motion: reduce) { .cutting .paper-footer { visibility: hidden; } }
+
+.winning-animation {
+  display: block;
+  width: clamp(5rem, 15svh, 8.5rem);
+  height: auto;
+  margin: .25rem auto -.5rem;
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .winning-ticket .ticket-page__heading { grid-column: 1; align-self: end; }
+  .winning-animation { grid-column: 1; align-self: start; }
+  .winning-ticket .receipt-printer { grid-column: 2; grid-row: 1 / span 2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winning-animation { display: none; }
+}

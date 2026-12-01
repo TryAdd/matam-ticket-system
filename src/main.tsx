@@ -88,6 +88,9 @@ function App() {
         {showTicket && ticket ? (
           <section className={hasWon ? "ticket-page winning-ticket" : cutting ? "ticket-page cutting" : "ticket-page"} aria-labelledby="page-heading">
             <h1 className="ticket-page__heading" id="page-heading" ref={headingRef} tabIndex={-1}>{hasWon ? "You won a prize!" : "Your ticket"}</h1>
+            {hasWon && (
+              <img className="winning-animation" src="/congratulations.svg" width="136" height="136" alt="" />
+            )}
             <ReceiptPrinter.Root stage={stage}>
               <ReceiptPrinter.Machine>
                 <ReceiptPrinter.Screen>
