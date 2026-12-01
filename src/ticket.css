@@ -1,0 +1,245 @@
+.ticket-page {
+  display: flex;
+  width: 100%;
+  max-width: 28rem;
+  flex-direction: column;
+  align-items: center;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.ticket-page__heading {
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(1.875rem, 6vw, 2.625rem);
+  font-weight: 650;
+  letter-spacing: -.055em;
+  line-height: 1.07;
+  text-wrap: balance;
+}
+
+.ticket-page__action {
+  width: min(100%, 22.5rem);
+  margin: .1rem auto 0;
+}
+
+.receipt-printer {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  width: min(100%, 22.5rem);
+  flex-direction: column;
+  align-items: center;
+  margin-top: 1.625rem;
+}
+
+.receipt-printer__machine {
+  position: relative;
+  isolation: isolate;
+  z-index: 2;
+  width: 100%;
+  padding: .65rem .65rem 1.6rem;
+  border: 1px solid #485558;
+  border-radius: .875rem;
+  background: linear-gradient(160deg, #424c50, #262d31 49%, #1c2225 100%);
+  box-shadow:
+    inset 0 1px 0 #f1ffff30,
+    inset 0 -3px 0 #0c0f115e,
+    0 9px 24px -9px #000b;
+}
+
+.receipt-printer__machine::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: url("/textures/plastic-noise.webp") center / 11rem repeat;
+  opacity: .24;
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+  content: "";
+}
+
+.receipt-printer__screen {
+  position: relative;
+  overflow: hidden;
+  min-height: 2.75rem;
+  padding: .65rem .875rem;
+  display: grid;
+  align-items: center;
+  border: 1px solid #101a1c;
+  border-radius: .5rem;
+  background:
+    repeating-linear-gradient(transparent 0 3px, #0002 3px 4px),
+    radial-gradient(ellipse at 35% 100%, #182f33, #10191c 80%);
+  box-shadow: inset 0 2px 8px #0009, 0 1px 0 #e6ffff25;
+}
+
+.receipt-printer__screen-content {
+  min-width: 0;
+}
+
+.receipt-printer__status {
+  display: flex;
+  min-width: 0;
+  justify-content: center;
+  align-items: center;
+  gap: .53rem;
+  color: #a1d5d9;
+  font: 500 .875rem/1.2 var(--mono);
+  text-shadow: 0 0 12px #7ed6de57;
+}
+
+.receipt-printer__indicator,
+.receipt-printer__status-content {
+  display: grid;
+  align-items: center;
+}
+
+.receipt-printer__status-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.receipt-printer__indicator {
+  width: 1.125rem;
+  flex: none;
+  color: var(--teal);
+  filter: drop-shadow(0 0 .3rem #80d8da4e);
+}
+
+.receipt-printer__indicator-symbol,
+.receipt-printer__status-label {
+  grid-area: 1 / 1;
+}
+
+.receipt-printer__indicator-symbol {
+  display: grid;
+  place-items: center;
+}
+
+.receipt-printer__spinner {
+  animation: ticket-spinner 1s linear infinite;
+}
+
+@keyframes ticket-spinner {
+  to { transform: rotate(360deg); }
+}
+
+.receipt-printer__slot {
+  position: absolute;
+  inset: auto 1.08rem .53rem;
+  height: .57rem;
+  border: 1px solid #0a0e10;
+  border-radius: .3rem;
+  background: #090c0e;
+  box-shadow: inset 0 2px 3px #0009, 0 1px 0 #eafafa28;
+}
+
+.receipt-printer__output {
+  --paper-side: .6rem;
+  position: relative;
+  z-index: 3;
+  width: calc(100% - 2.2rem);
+  margin-top: -1rem;
+  overflow: hidden;
+  padding: 0 var(--paper-side) 1.25rem;
+}
+
+.receipt-printer__output-shadow {
+  position: absolute;
+  z-index: 1;
+  inset: -.2rem var(--paper-side) auto;
+  height: .64rem;
+  background: #0b1013a8;
+  filter: blur(.22rem);
+  pointer-events: none;
+}
+
+.receipt-printer__feed {
+  position: relative;
+  filter: drop-shadow(0 .5rem .5rem #02090b85);
+}
+
+.receipt-printer__paper {
+  display: grid;
+  min-width: 0;
+  justify-items: center;
+  gap: .66rem;
+  padding: 1.25rem 1.15rem 1.5rem;
+  background: #dce1df url("/textures/receipt-paper.webp") center / cover;
+  background-blend-mode: soft-light;
+  color: #283f44;
+  font: 500 .875rem/1.35 var(--mono);
+  text-align: center;
+  scroll-margin-block: 1.5rem;
+}
+
+.receipt-printer__paper:focus-visible {
+  outline: 2px solid #42797f;
+  outline-offset: -5px;
+}
+
+.paper-heading,
+.paper-footer,
+.paper-footer > span {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+}
+
+.paper-heading {
+  font-weight: 600;
+}
+
+.paper-heading svg {
+  color: #356369;
+}
+
+.paper-rule {
+  width: 100%;
+  border-top: 1px dashed #8c9e9c;
+}
+
+.paper-label {
+  color: #405a5d;
+  font-size: .75rem;
+  letter-spacing: .095em;
+}
+
+.paper-number {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: #175057;
+  font-size: clamp(2.95rem, 15vw, 4.5rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.105em;
+  line-height: .96;
+  padding-right: .105em;
+}
+
+.paper-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.paper-footer {
+  width: 100%;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: .75rem;
+}
+
+.paper-footer > span {
+  color: #285c57;
+}
+
+@media (max-width: 340px) {
+  .receipt-printer__paper { padding-inline: .8rem; }
+  .receipt-printer__status { font-size: .8125rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .receipt-printer__spinner { animation: none; }
+}

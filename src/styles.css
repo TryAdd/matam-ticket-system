@@ -1,0 +1,154 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap");
+
+:root {
+  color-scheme: dark;
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-synthesis: none;
+  background: #111719;
+  color: #e2e6e5;
+  --text: #e2e6e5;
+  --muted: #a6b4b5;
+  --teal: #a7ced0;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --display: "Manrope", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 280px; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
+h1:focus { outline: none; }
+
+.site {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse at 50% 15%, #20373d 0, #19252a 28%, transparent 55%),
+    radial-gradient(ellipse at -12% 92%, #263034 0, transparent 54%),
+    #111719;
+}
+
+.site-header {
+  width: min(1056px, calc(100% - 64px));
+  min-height: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-inline: auto;
+  border-bottom: 1px solid #b3c8c826;
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--display);
+  font-weight: 800;
+  letter-spacing: -.035em;
+}
+.wordmark svg { color: var(--teal); }
+.page-label { color: var(--muted); font-size: .875rem; }
+
+.page-main {
+  flex: 1;
+  display: grid;
+  align-items: start;
+  justify-items: center;
+  padding: clamp(43px, 8vh, 90px) 24px 54px;
+}
+
+.entry { width: min(100%, 416px); }
+.entry-heading { text-align: center; }
+.ticket-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 70px;
+  aspect-ratio: 1;
+  margin: 0 auto 24px;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 24% 100%, #38626b, #142629 48%, transparent 72%),
+    #0e1417;
+  border: 1px solid #6c9298;
+  color: #dce9e8;
+  box-shadow: 0 0 0 6px #92c1ca0c, 0 9px 22px #080d1466, inset 0 0 0 3px #d0e6e809;
+}
+.entry-heading h1 {
+  margin: 0;
+  font: 800 clamp(2.65rem, 8vw, 3.7rem)/1.04 var(--display);
+  letter-spacing: -.075em;
+}
+.entry-heading p {
+  margin: 14px 0 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.ticket-form {
+  display: grid;
+  gap: 21px;
+  margin: 35px 0 0;
+  padding: 25px;
+  border: 1px solid #a5b8ba35;
+  border-radius: 20px;
+  background: linear-gradient(158deg, #252f32, #1b2326);
+  box-shadow: 0 18px 44px -14px #090e12ad, inset 0 1px #eaf5f508;
+}
+.field { display: grid; gap: 8px; }
+.field label { font-size: .9375rem; font-weight: 700; }
+.input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 53px;
+  padding-inline: 14px;
+  border: 1px solid #899da14d;
+  border-radius: 9px;
+  background: #121a1d;
+  color: #a2b4b7;
+  transition: border-color .18s, box-shadow .18s;
+}
+.input-wrap svg { flex: none; }
+.input-wrap:focus-within { border-color: var(--teal); box-shadow: 0 0 0 3px #a7ced027; }
+.input-wrap:has([aria-invalid="true"]) { border-color: #d9978e; }
+.input-wrap input { min-width: 0; width: 100%; padding: 13px 0; color: var(--text); background: transparent; border: 0; outline: none; }
+.input-wrap input::placeholder { color: #94a3a7; }
+.field-error { margin: 0; color: #ffc5bc; font-size: .875rem; }
+.field-hint { margin: 0; color: var(--muted); font-size: .875rem; }
+.action {
+  min-height: 52px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #c1dfe0;
+  border-radius: 9px;
+  background: var(--teal);
+  color: #122427;
+  padding: 10px 15px;
+  font-weight: 800;
+  text-align: center;
+  transition: background .18s, border-color .18s, transform .18s;
+}
+.action:hover { background: #bee0e1; }
+.action:disabled { opacity: .65; cursor: wait; }
+.action:active { transform: translateY(1px); }
+.action-secondary { background: #222c2f; color: var(--text); border-color: #a5b8ba50; }
+.action-secondary:hover { background: #2c3a3d; border-color: #7da4a9; }
+.privacy { margin: 20px 0 0; display: flex; justify-content: center; align-items: flex-start; gap: 7px; color: var(--muted); font-size: .875rem; }
+.privacy svg { flex: none; margin-top: .15em; }
+
+@media (max-width: 540px) {
+  .site-header { width: calc(100% - 40px); min-height: 65px; }
+  .page-main { padding: 39px 20px 42px; }
+  .ticket-form { padding: 20px; margin-top: 27px; }
+  .ticket-mark { width: 62px; margin-bottom: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action, .input-wrap { transition: none; }
+}

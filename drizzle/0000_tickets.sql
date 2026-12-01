@@ -1,0 +1,6 @@
+CREATE TABLE tickets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  phone_key TEXT NOT NULL UNIQUE,
+  request_id TEXT NOT NULL,
+  issued_at INTEGER NOT NULL
+);
