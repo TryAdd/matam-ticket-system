@@ -332,17 +332,41 @@
 .winning-ticket .ticket-page__heading { color: #ffe291; }
 @media (prefers-reduced-motion: reduce) { .cutting .paper-footer { visibility: hidden; } }
 
+.winner-heading {
+  position: relative;
+  display: flex;
+  width: min(100%, 22.5rem);
+  min-height: 5.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4rem;
+  padding: .5rem .85rem .5rem 1.15rem;
+  overflow: hidden;
+  border: 1px solid rgb(255 226 145 / 22%);
+  border-radius: .875rem;
+  background: radial-gradient(ellipse at top right, #4a3c22, #242723 72%);
+  text-align: left;
+}
+
+.winner-heading .ticket-page__heading {
+  font-size: clamp(1.45rem, 5.5vw, 2rem);
+}
+
 .winning-animation {
   display: block;
-  width: clamp(5rem, 15svh, 8.5rem);
+  flex: none;
+  width: clamp(4rem, 25vw, 6rem);
   height: auto;
-  margin: .25rem auto -.5rem;
+}
+
+.winning-ticket .receipt-printer__paper {
+  grid-template-rows: 1fr;
+  aspect-ratio: 1;
+  min-height: min(14.75rem, 36svh);
 }
 
 @media (max-height: 540px) and (orientation: landscape) {
-  .winning-ticket .ticket-page__heading { grid-column: 1; align-self: end; }
-  .winning-animation { grid-column: 1; align-self: start; }
-  .winning-ticket .receipt-printer { grid-column: 2; grid-row: 1 / span 2; }
+  .winning-ticket .receipt-printer__paper { aspect-ratio: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
