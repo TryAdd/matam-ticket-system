@@ -118,6 +118,7 @@ h1:focus { outline: none; }
 .input-wrap input { min-width: 0; width: 100%; padding: 13px 0; color: var(--text); background: transparent; border: 0; outline: none; }
 .input-wrap input::placeholder { color: #94a3a7; }
 .field-error { margin: 0; color: #ffc5bc; font-size: .875rem; }
+.field-hint { margin: 0; color: var(--muted); font-size: .875rem; }
 .action {
   min-height: 52px;
   display: inline-flex;
@@ -134,6 +135,7 @@ h1:focus { outline: none; }
   transition: background .18s, border-color .18s, transform .18s;
 }
 .action:hover { background: #bee0e1; }
+.action:disabled { opacity: .65; cursor: wait; }
 .action:active { transform: translateY(1px); }
 .action-secondary { background: #222c2f; color: var(--text); border-color: #a5b8ba50; }
 .action-secondary:hover { background: #2c3a3d; border-color: #7da4a9; }

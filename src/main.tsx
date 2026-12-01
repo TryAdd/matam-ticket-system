@@ -21,7 +21,7 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
 });
 
 function App() {
-  const { ticket, stage, errors, handleSubmit, clearError, endSession } = useTicket();
+  const { ticket, stage, errors, generalError, isSubmitting, handleSubmit, clearError, endSession } = useTicket();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const resultRef = useRef<HTMLElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -116,20 +116,18 @@ function App() {
             <div className="entry-heading">
               <div className="ticket-mark" aria-hidden="true"><TicketIcon size={32} weight="duotone" /></div>
               <h1 id="page-heading" ref={headingRef} tabIndex={-1}>Take a ticket.</h1>
-              <p>Enter your details to receive a queue number.</p>
+              <p>One ticket per phone number.</p>
             </div>
 
-            <form className="ticket-form" noValidate onSubmit={(event) => {
-              if (handleSubmit(event)) {
-                window.history.pushState(null, "", ticketPath);
-                hasNavigated.current = true;
-              }
+            <form className="ticket-form" noValidate aria-busy={isSubmitting} onSubmit={(event) => {
+              hasNavigated.current = true;
+              void handleSubmit(event);
             }}>
               <div className="field">
                 <label htmlFor="name">Full name</label>
                 <div className="input-wrap">
                   <UserIcon size={18} aria-hidden="true" />
-                  <input id="name" ref={nameRef} name="name" autoComplete="name" placeholder="Enter your name" required maxLength={80}
+                  <input id="name" ref={nameRef} name="name" autoComplete="name" placeholder="Enter your name" required maxLength={80} readOnly={isSubmitting}
                     aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "name-error" : undefined}
                     onChange={() => clearError("name")} />
                 </div>
@@ -139,13 +137,18 @@ function App() {
                 <label htmlFor="phone">Phone number</label>
                 <div className="input-wrap">
                   <PhoneIcon size={18} aria-hidden="true" />
-                  <input id="phone" ref={phoneRef} name="phone" type="tel" autoComplete="tel" placeholder="Enter your phone number" required maxLength={32}
-                    aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? "phone-error" : undefined}
+                  <input id="phone" ref={phoneRef} name="phone" type="tel" autoComplete="tel" placeholder="Enter your phone number" required maxLength={32} readOnly={isSubmitting}
+                    aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? "phone-error" : "phone-format"}
                     onChange={() => clearError("phone")} />
                 </div>
-                {errors.phone && <p className="field-error" id="phone-error">{errors.phone}</p>}
+                {errors.phone
+                  ? <p className="field-error" id="phone-error">{errors.phone}</p>
+                  : <p className="field-hint" id="phone-format">For numbers outside Bahrain, start with + and the country code.</p>}
               </div>
-              <button className="action" type="submit"><TicketIcon size={19} weight="bold" aria-hidden="true" /> Get my ticket</button>
+              {generalError && <p className="field-error" role="alert">{generalError}</p>}
+              <button className="action" type="submit" disabled={isSubmitting}>
+                <TicketIcon size={19} weight="bold" aria-hidden="true" /> {isSubmitting ? "Getting your ticket…" : "Get my ticket"}
+              </button>
             </form>
             <p className="privacy"><LockSimpleIcon size={15} aria-hidden="true" /> Your ticket stays in this browser for 12 hours.</p>
           </section>

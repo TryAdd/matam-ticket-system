@@ -4,10 +4,11 @@ export type Ticket = {
   issuedAt: Date;
 };
 
-export const sessionKey = "counter-ticket:active-ticket";
+export const sessionKey = "counter-ticket:active-ticket:v2";
 export const ticketSessionDuration = 12 * 60 * 60 * 1000;
+const clockSkewAllowance = 5 * 60 * 1000;
 
-function parseTicket(value: unknown): Ticket | null {
+export function parseTicket(value: unknown): Ticket | null {
   if (
     !value ||
     typeof value !== "object" ||
@@ -19,8 +20,6 @@ function parseTicket(value: unknown): Ticket | null {
   }
 
   const { number, name, issuedAt } = value;
-  const now = Date.now();
-
   if (
     typeof number !== "number" ||
     !Number.isSafeInteger(number) ||
@@ -29,16 +28,23 @@ function parseTicket(value: unknown): Ticket | null {
     !name.trim() ||
     typeof issuedAt !== "number" ||
     !Number.isSafeInteger(issuedAt) ||
-    issuedAt > now ||
-    issuedAt + ticketSessionDuration <= now
+    issuedAt < 0 ||
+    issuedAt > Date.now() + clockSkewAllowance
   ) {
     return null;
   }
 
-  return { number, name, issuedAt: new Date(issuedAt) };
+  const date = new Date(issuedAt);
+  return Number.isNaN(date.getTime()) ? null : { number, name, issuedAt: date };
 }
 
 export function readTicketSession(): Ticket | null {
+  try {
+    window.localStorage.removeItem("counter-ticket:active-ticket");
+  } catch {
+    // A browser may restrict storage access.
+  }
+
   let stored: string | null;
 
   try {
@@ -51,7 +57,9 @@ export function readTicketSession(): Ticket | null {
 
   try {
     const ticket = parseTicket(JSON.parse(stored));
-    if (ticket) return ticket;
+    if (ticket && ticket.issuedAt.getTime() + ticketSessionDuration > Date.now()) {
+      return ticket;
+    }
   } catch {
     // Remove unreadable values so the next visit starts with an empty session.
   }
