@@ -1,5 +1,7 @@
 import { parseDigits, parsePhoneNumberFromString } from "libphonenumber-js/max";
+import { handleAdmin } from "./admin.mjs";
 import { serveAsset } from "./generated-assets.mjs";
+import { encryptTicketDetails } from "./ticket-details.mjs";
 
 const ticketPath = "/api/tickets";
 const sessionDuration = 12 * 60 * 60 * 1000;
@@ -10,8 +12,8 @@ const encoder = new TextEncoder();
 
 // Skip existing phones before SQLite reserves the next ticket number.
 const insertTicket = `
-  INSERT INTO tickets (phone_key, request_id, issued_at)
-  SELECT ?1, ?2, ?3
+  INSERT INTO tickets (phone_key, request_id, issued_at, details)
+  SELECT ?1, ?2, ?3, ?4
   WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE phone_key = ?1)
   ON CONFLICT(phone_key) DO NOTHING
   RETURNING id, issued_at
@@ -141,9 +143,12 @@ async function issueTicket(request, env, url) {
   }
 
   try {
-    const hashedPhone = await phoneKey(phone, env.PHONE_KEY_SECRET);
+    const [hashedPhone, details] = await Promise.all([
+      phoneKey(phone, env.PHONE_KEY_SECRET),
+      encryptTicketDetails({ name, phone }, env.TICKET_DETAILS_SECRET),
+    ]);
     const inserted = await env.DB.prepare(insertTicket)
-      .bind(hashedPhone, requestId, Date.now()).first();
+      .bind(hashedPhone, requestId, Date.now(), details).first();
     if (inserted) return json(publicTicket(inserted, name), 201);
 
     const existing = await env.DB.prepare(findTicket).bind(hashedPhone).first();
@@ -163,6 +168,9 @@ async function issueTicket(request, env, url) {
 export default {
   fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/admin" || url.pathname === "/admin/" || url.pathname === "/admin/logout") {
+      return handleAdmin(request, env);
+    }
     if (url.pathname === ticketPath) return issueTicket(request, env, url);
     if (url.pathname.startsWith("/api/")) return error("not_found", 404);
     return serveAsset(request);

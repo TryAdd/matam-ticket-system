@@ -150,7 +150,9 @@ function App() {
                 <TicketIcon size={19} weight="bold" aria-hidden="true" /> {isSubmitting ? "Getting your ticket…" : "Get my ticket"}
               </button>
             </form>
-            <p className="privacy"><LockSimpleIcon size={15} aria-hidden="true" /> Your ticket stays in this browser for 12 hours.</p>
+            <p className="privacy"><LockSimpleIcon size={15} aria-hidden="true" />
+              <span>Your ticket stays in this browser for 12 hours. The site administrator can view your check-in details.</span>
+            </p>
           </section>
         )}
       </main>
