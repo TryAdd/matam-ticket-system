@@ -303,21 +303,25 @@
 
 .prize-barcode { display:block; width:min(100%, 13rem); height:auto; }
 .paper-footer:has(.prize-barcode) { padding:.22rem .65rem; }
-.receipt-printer__paper:has(.prize-barcode) { --ticket-stub:3.5rem; }
-.cutting .receipt-printer__paper { clip-path:none; background:none; }
-.cutting .paper-body,.cutting .paper-footer { background:#feca1e; }
-.cutting .paper-footer { transform-origin:left top; animation:tear-stub .9s ease-in forwards; }
-@keyframes tear-stub { 25% {transform:rotate(4deg)} 100% {transform:translate(12%,85%) rotate(15deg);opacity:0} }
-.winning-ticket { position:relative; isolation:isolate; }
-.winning-ticket .ticket-page__heading { color:#ffe291; }
-.winning-ticket .receipt-printer__paper { box-shadow:inset 0 0 0 2px #ffe494; }
-.winning-stub { text-transform:uppercase; letter-spacing:.13em; }
-.winner { position:absolute; inset:-.6rem 0; pointer-events:none; z-index:-1; }
-.winning-art { position:absolute; inset:0; margin:auto; width:100%; height:100%; object-fit:cover; }
-.winning-ticket .sparkles { inset:-.5rem 0; }
-@media (prefers-reduced-motion:reduce) { .winning-art { display:none; } }
-.sparkles {position:absolute; inset:0; z-index:-1;}
-.sparkles span { position:absolute; color:#feca1e; font-size:var(--size); animation:prize-glimmer 2.8s var(--delay) ease-in-out infinite alternate;}
-.sparkles span:nth-child(3n) {color:#a7ced0;}
-@keyframes prize-glimmer { from {opacity:.18;transform:scale(.5) rotate(-12deg)} to {opacity:1;transform:scale(1.15) rotate(12deg)} }
-@media (prefers-reduced-motion:reduce) { .sparkles span,.cutting .paper-footer {animation:none;} }
+/* Keep the upper sheet in place while the barcode stub falls away. */
+.receipt-printer__paper {
+  --ticket-stub: 3.5rem;
+  grid-template-rows: minmax(min-content, 1fr) var(--ticket-stub);
+  background: transparent;
+  clip-path: none;
+}
+.paper-body, .paper-footer { background-color: #feca1e; }
+.paper-body {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 13px), calc(100% - 13px) 100%, 13px 100%, 0 calc(100% - 13px));
+}
+.paper-footer {
+  clip-path: polygon(13px 0, calc(100% - 13px) 0, 100% 13px, 100% 100%, 0 100%, 0 13px);
+}
+.cutting .paper-footer { transform-origin: left top; animation: tear-stub .9s ease-in forwards; }
+@keyframes tear-stub {
+  25% { transform: rotate(4deg); }
+  100% { transform: translate(12%,85%) rotate(15deg); opacity: 0; }
+}
+.winning-ticket .ticket-page__heading { color: #ffe291; }
+.winning-ticket .paper-body::after { border: 0; }
+@media (prefers-reduced-motion: reduce) { .cutting .paper-footer { visibility: hidden; } }

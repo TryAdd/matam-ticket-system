@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { parseTicket, type Ticket } from "./ticket-session";
 
 const left = ["0001101","0011001","0010011","0111101","0100011","0110001","0101111","0111011","0110111","0001011"];
@@ -43,10 +43,4 @@ export function usePrize(ticket:Ticket|null, restore:(value:Ticket)=>void) {
     return () => { stopped=true; clearTimeout(timer); };
   },[ticket,restore]);
   return prize?.number === ticket?.number ? prize : null;
-}
-
-export function Winner() {
-  return <div className="winner" aria-hidden="true"><div aria-hidden="true" className="sparkles">{Array.from({length:52},(_,i)=>
-    <span key={i} style={{left:(i*37%100)+"%",top:(i*53%100)+"%","--delay":-(i%9)/3+"s","--size":(8+i%5*4)+"px"} as CSSProperties}>✦</span>)}</div>
-    <img src="/congratulations.svg" alt="" className="winning-art" /></div>;
 }
