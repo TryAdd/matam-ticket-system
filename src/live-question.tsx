@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type Question = {
-  id: number;
+  id: number | string;
+  number?: number;
+  total?: number;
   prompt: string;
   kind: "text" | "number" | "yesno" | "choice";
   options?: string[];
   remaining: number;
-  status: "open" | "won" | "closed" | "expired";
+  status: "open" | "answered" | "won" | "closed" | "expired";
 };
 
 function sessionHeaders() {
@@ -24,7 +26,7 @@ export function LiveQuestion() {
   const [feedback, setFeedback] = useState("");
   const [sending, setSending] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  const shown = useRef<number | null>(null);
+  const shown = useRef<number | string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -67,8 +69,9 @@ export function LiveQuestion() {
   const currentQuestion = question;
   const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
   const open = question.status === "open" && seconds > 0;
-  const result = question.status === "won" ? "You were first to answer correctly!" :
-    question.status === "closed" ? "Someone already answered correctly." : "Time is up.";
+  const result = question.status === "answered" ? "Correct! The next question opens when the timer ends." :
+    question.status === "won" ? (question.total ? "You answered all five correctly!" : "You were first to answer correctly!") :
+    question.status === "closed" ? (question.total ? "Another player answered all five correctly." : "Someone already answered correctly.") : "Time is up.";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -83,11 +86,12 @@ export function LiveQuestion() {
         body: JSON.stringify({id: currentQuestion.id, answer}),
       });
       const data = await response.json();
-      if (data?.status === "won" || data?.status === "closed") {
+      if (data?.status === "won" || data?.status === "closed" || data?.status === "answered") {
         setQuestion(latest => latest?.id === currentQuestion.id ? {...latest, status: data.status} : latest);
       } else {
         setFeedback(data?.status === "incorrect" ? "That answer is incorrect. Try again." :
-          data?.status === "invalid" ? "Enter a valid answer for this question." : "Couldn’t submit your answer. Try again.");
+          data?.status === "invalid" ? "Enter a valid answer for this question." :
+          data?.status === "missed" ? "All previous questions must be correct to win this round." : "Couldn’t submit your answer. Try again.");
       }
     } catch {
       setFeedback("Couldn’t submit your answer. Try again.");
@@ -105,7 +109,7 @@ export function LiveQuestion() {
       )}
       <dialog className="live-question" ref={dialog} aria-labelledby="live-question-title">
         <div className="live-question__header">
-          <span>Live question</span>
+          <span>{question.total ? `Question ${question.number} of ${question.total}` : "Live question"}</span>
           <form method="dialog"><button className="question-close" type="submit" aria-label="Close question">×</button></form>
         </div>
         <h2 id="live-question-title">{question.prompt}</h2>
@@ -130,7 +134,7 @@ export function LiveQuestion() {
             <button className="action" type="submit" disabled={sending}>{sending ? "Sending…" : "Submit answer"}</button>
             {feedback && <p role="status">{feedback}</p>}
           </form>
-        ) : <p role="status">{result}</p>}
+        ) : <div><p role="status">{result}</p>{question.status === "answered" && <p className="live-question__time">{seconds}s remaining</p>}</div>}
       </dialog>
     </>
   );
