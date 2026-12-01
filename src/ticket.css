@@ -300,3 +300,21 @@
 @media (prefers-reduced-motion: reduce) {
   .receipt-printer__spinner { animation: none; }
 }
+
+.prize-barcode { display:block; width:min(100%, 13rem); height:auto; }
+.paper-footer:has(.prize-barcode) { padding:.22rem .65rem; }
+.receipt-printer__paper:has(.prize-barcode) { --ticket-stub:3.5rem; }
+.cutting .receipt-printer__paper { clip-path:none; background:none; }
+.cutting .paper-body,.cutting .paper-footer { background:#feca1e; }
+.cutting .paper-footer { transform-origin:left top; animation:tear-stub .9s ease-in forwards; }
+@keyframes tear-stub { 25% {transform:rotate(4deg)} 100% {transform:translate(12%,85%) rotate(15deg);opacity:0} }
+.winner { position:relative; isolation:isolate; overflow:hidden; width:100%; min-height:65svh; display:grid; place-items:center; text-align:center; }
+.winner-copy { padding:1rem; background:radial-gradient(ellipse,#192426 38%,transparent 73%); }
+.winner-copy > span { color:#feca1e; font-size:4rem; }
+.winner h1 { font-size:clamp(2rem,7vw,4rem); margin:.3em 0; }
+.winner p {font-size:1.25rem;}
+.sparkles {position:absolute; inset:0; z-index:-1;}
+.sparkles span { position:absolute; color:#feca1e; font-size:var(--size); animation:prize-glimmer 2.8s var(--delay) ease-in-out infinite alternate;}
+.sparkles span:nth-child(3n) {color:#a7ced0;}
+@keyframes prize-glimmer { from {opacity:.18;transform:scale(.5) rotate(-12deg)} to {opacity:1;transform:scale(1.15) rotate(12deg)} }
+@media (prefers-reduced-motion:reduce) { .sparkles span,.cutting .paper-footer {animation:none;} }

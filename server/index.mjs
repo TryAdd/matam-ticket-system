@@ -1,3 +1,4 @@
+import { activeTicket, browserToken, cookie, lifetime, ticketStatus } from "./prize.mjs";
 import { parseDigits, parsePhoneNumberFromString } from "libphonenumber-js/max";
 import { handleAdmin } from "./admin.mjs";
 import { serveAsset } from "./generated-assets.mjs";
@@ -14,7 +15,7 @@ const encoder = new TextEncoder();
 const insertTicket = `
   INSERT INTO tickets (phone_key, request_id, issued_at, details)
   SELECT ?1, ?2, ?3, ?4
-  WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE phone_key = ?1)
+  WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE phone_key = ?1 OR (request_id = ?2 AND issued_at > ?5))
   ON CONFLICT(phone_key) DO NOTHING
   RETURNING id, issued_at
 `;
@@ -147,9 +148,17 @@ async function issueTicket(request, env, url) {
       phoneKey(phone, env.PHONE_KEY_SECRET),
       encryptTicketDetails({ name, phone }, env.TICKET_DETAILS_SECRET),
     ]);
-    const inserted = await env.DB.prepare(insertTicket)
-      .bind(hashedPhone, requestId, Date.now(), details).first();
-    if (inserted) return json(publicTicket(inserted, name), 201);
+    const now = Date.now();
+    const token = browserToken(request);
+    if (token && await env.DB.prepare(activeTicket).bind(token, now - lifetime).first()) {
+      return ticketStatus(request, env);
+    }
+    const [, created] = await env.DB.batch([
+      env.DB.prepare("UPDATE tickets SET phone_key = 'expired:' || id WHERE phone_key = ? AND issued_at <= ?").bind(hashedPhone, now - lifetime),
+      env.DB.prepare(insertTicket).bind(hashedPhone, requestId, now, details, now - lifetime),
+    ]);
+    const inserted = created.results[0];
+    if (inserted) return json(publicTicket(inserted, name), 201, {"Set-Cookie":cookie(requestId,lifetime/1000)});
 
     const existing = await env.DB.prepare(findTicket).bind(hashedPhone).first();
     if (
@@ -159,6 +168,9 @@ async function issueTicket(request, env, url) {
       return json(publicTicket(existing, name), 200);
     }
 
+    if (await env.DB.prepare(activeTicket).bind(requestId, now - lifetime).first()) {
+      return ticketStatus(new Request(request.url,{headers:{"X-Ticket-Session": requestId}}), env);
+    }
     return error("phone_already_registered", 409);
   } catch {
     return error("server_error", 500);
@@ -171,6 +183,8 @@ export default {
     if (url.pathname === "/admin" || url.pathname === "/admin/" || url.pathname === "/admin/logout") {
       return handleAdmin(request, env);
     }
+    if (url.pathname === "/api/ticket-status" && request.method === "GET") return ticketStatus(request,env);
+    if (url.pathname === "/admin/redeem") return handleAdmin(request,env);
     if (url.pathname === ticketPath) return issueTicket(request, env, url);
     if (url.pathname.startsWith("/api/")) return error("not_found", 404);
     return serveAsset(request);

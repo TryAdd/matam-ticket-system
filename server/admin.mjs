@@ -99,12 +99,13 @@ function layout(title, body, { signedIn = false, status = 200, headers } = {}) {
   <body>
     <header class="header"><span class="brand">The Counter</span>${signOut}</header>
     ${body}
+    ${signedIn ? '<script defer src="/admin-scanner.js"></script>' : ""}
   </body>
 </html>`, {
     status,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": `default-src 'none'; style-src 'nonce-${nonce}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
+      "Content-Security-Policy": `default-src 'none'; script-src 'self'; media-src 'self' blob:; style-src 'nonce-${nonce}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
       "Cache-Control": "private, no-store, max-age=0",
       "Referrer-Policy": "same-origin",
       "X-Content-Type-Options": "nosniff",
@@ -285,7 +286,7 @@ async function ticketRow(ticket, secret) {
     <td class="name"><bdi>${name}</bdi></td><td class="phone">${phone}</td><td>${time}</td></tr>`;
 }
 
-async function dashboard(env, url) {
+async function dashboard(env, url, message = "") {
   const rawPage = url.searchParams.get("page") ?? "";
   const page = /^[1-9]\d{0,8}$/.test(rawPage) ? Number(rawPage) : 1;
   const { results } = await env.DB.prepare(readTickets)
@@ -307,6 +308,13 @@ async function dashboard(env, url) {
 
   return layout("Tickets", `<main class="main">
     <h1 id="ticket-heading">Tickets</h1>
+    <form method="post" action="/admin/redeem" class="credentials">
+      <button type="button" id="scan-camera">Scan with camera</button>
+      <video id="scan-preview" width="240" autoplay muted playsinline hidden></video>
+      <span role="status" id="scan-feedback"></span>
+      <label for="barcode">Scan or enter prize barcode</label><input id="barcode" name="barcode" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" autofocus required>
+      <button type="submit">Redeem prize</button>
+    </form><p role="status">${message}</p>
     ${table}${pagination}
   </main>`, { signedIn: true });
 }
@@ -332,6 +340,15 @@ export async function handleAdmin(request, env) {
 
   try {
     const key = await hmacKey(env.ADMIN_SESSION_SECRET);
+    if (url.pathname === "/admin/redeem") {
+      if (!await validSession(request, key)) return loginPage();
+      if (method !== "POST") return dashboard(env,url);
+      const code = (await request.formData()).get("barcode");
+      if (typeof code !== "string" || !/^\d{13}$/.test(code)) return dashboard(env,url,"Scan a 13-digit ticket barcode.");
+      const now = Date.now();
+      const result = await env.DB.prepare("UPDATE prizes SET redeemed_at=? WHERE barcode=? AND redeemed_at IS NULL AND ticket_id IN (SELECT id FROM tickets WHERE issued_at > ?) RETURNING ticket_id").bind(now,code,now-43200000).first();
+      return dashboard(env,url,result ? "Prize awarded to ticket #" + result.ticket_id : "Already redeemed, expired, or unknown barcode.");
+    }
     if (method === "POST") return await signIn(request, env, key);
     if (!await validSession(request, key)) return loginPage();
     return await dashboard(env, url);

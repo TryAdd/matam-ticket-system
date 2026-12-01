@@ -1,10 +1,10 @@
+import { Barcode, usePrize, Winner } from "./prize";
 import {
-  CheckIcon,
   PhoneIcon,
   TicketIcon,
   UserIcon,
 } from "@phosphor-icons/react/dist/ssr";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ReceiptPrinter } from "./receipt-printer";
 import { useTicket } from "./use-ticket";
@@ -13,14 +13,15 @@ import "./ticket.css";
 
 const ticketPath = "/ticket/";
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-
 function App() {
-  const { ticket, stage, errors, generalError, isSubmitting, handleSubmit, clearError } = useTicket();
+  const { ticket, stage, errors, generalError, isSubmitting, handleSubmit, clearError, restore } = useTicket();
+  const prize = usePrize(ticket, restore);
+  const [celebrated,setCelebrated] = useState<number|null>(null);
+  useEffect(() => {
+    if (!prize?.won) return;
+    const timer = setTimeout(() => setCelebrated(prize.number), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 950);
+    return () => clearTimeout(timer);
+  },[prize]);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const resultRef = useRef<HTMLElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -77,8 +78,8 @@ function App() {
       </header>
 
       <main className="page-main">
-        {showTicket && ticket ? (
-          <section className="ticket-page" aria-labelledby="page-heading">
+        {ticket && celebrated === ticket.number ? <Winner/> : showTicket && ticket ? (
+          <section className={prize?.won ? "ticket-page cutting" : "ticket-page"} aria-labelledby="page-heading">
             <h1 className="ticket-page__heading" id="page-heading" ref={headingRef} tabIndex={-1}>Your ticket</h1>
             <ReceiptPrinter.Root stage={stage}>
               <ReceiptPrinter.Machine>
@@ -98,8 +99,7 @@ function App() {
                     </div>
                   </div>
                   <div className="paper-footer">
-                    <time dateTime={ticket.issuedAt.toISOString()}>{dateFormatter.format(ticket.issuedAt)}</time>
-                    <span><CheckIcon size={13} weight="bold" aria-hidden="true" /> Issued</span>
+                    {prize ? <Barcode code={prize.barcode}/> : <span role="status">Loading barcode…</span>}
                   </div>
                 </ReceiptPrinter.Paper>
               </ReceiptPrinter.Output>

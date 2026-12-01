@@ -30,7 +30,9 @@ function getRequestId() {
 
   try {
     const saved = window.localStorage.getItem(requestIdKey);
-    if (saved && requestIdPattern.test(saved)) return saved;
+    const issued = Number(window.localStorage.getItem(requestIdKey + ":created"));
+    if (saved && requestIdPattern.test(saved) && issued > Date.now() - ticketSessionDuration) return saved;
+    window.localStorage.setItem(requestIdKey + ":created", String(Date.now()));
     window.localStorage.setItem(requestIdKey, generated);
   } catch {
     // The same ID remains available in memory for retries within this visit.
@@ -68,6 +70,7 @@ export function useTicket() {
     pendingRequest.current = null;
     request?.abort();
     active.current = false;
+    requestId.current = null;
     setTicket(null);
     setStage("processing");
     setErrors({});
@@ -225,10 +228,17 @@ export function useTicket() {
     setGeneralError(null);
   }
 
+  const restore = useCallback((saved: NonNullable<typeof ticket>) => {
+    active.current = true;
+    writeTicketSession(saved);
+    setTicket(saved);
+    setStage("complete");
+  }, []);
+
   function endSession() {
     clearTicketSession();
     reset();
   }
 
-  return { ticket, stage, errors, generalError, isSubmitting, handleSubmit, clearError, endSession };
+  return { ticket, stage, errors, generalError, isSubmitting, handleSubmit, clearError, endSession, restore };
 }
