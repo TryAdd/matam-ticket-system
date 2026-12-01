@@ -345,22 +345,26 @@
 }
 
 .winner-page__emblem {
-  position: relative;
   display: grid;
   place-items: center;
-  width: 5.5rem;
-  height: 4.5rem;
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 50%;
+  background: #00c09d;
+  color: #082a24;
 }
 
-.winner-page__mark { color: #ffe291; }
-
-.winner-page__celebration {
-  display: none;
-  position: absolute;
-  inset: 50% auto auto 50%;
-  translate: -50% -50%;
-  pointer-events: none;
+.winner-page__check {
+  width: 1rem;
+  height: 1.8rem;
+  margin-top: -.28rem;
+  border: solid currentColor;
+  border-width: 0 .24rem .24rem 0;
+  border-radius: .08rem;
+  transform: rotate(45deg);
 }
+
+.winner-confetti { display: none; }
 
 .winner-page h1 {
   margin: .65rem 0 0;
@@ -384,26 +388,48 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .winner-page--reveal { animation: winner-reveal .28s ease-out both; }
-  .winner-page--reveal .winner-page__mark { animation: winner-mark-in 1.95s ease-out both; }
-  .winner-page__celebration {
-    display: block;
-    animation: winner-art-out 1.95s ease-out both;
+  .winner-page--reveal .winner-page__check {
+    animation: winner-check .45s .1s ease-out both;
   }
+
+  .winner-confetti {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    overflow: hidden;
+    perspective: 700px;
+    pointer-events: none;
+  }
+
+  .winner-confetti span {
+    position: absolute;
+    top: -.9rem;
+    left: var(--left);
+    width: .4rem;
+    height: .68rem;
+    border-radius: 1px;
+    background: #ffcf43;
+    animation: winner-confetti-fall var(--duration) var(--delay) linear both;
+  }
+
+  .winner-confetti span:nth-child(3n) { background: #52dfbc; }
+  .winner-confetti span:nth-child(3n + 1) { background: #ffe8b8; }
+  .winner-confetti span:nth-child(4n) { width: .29rem; height: .48rem; }
 }
 
-@keyframes winner-reveal {
-  from { opacity: 0; transform: translateY(5px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes winner-check {
+  from { clip-path: inset(70% 100% 0 0); }
+  45% { clip-path: inset(70% 0 0 0); }
+  to { clip-path: inset(0); }
 }
 
-
-@keyframes winner-mark-in {
-  0%, 80% { opacity: 0; }
-  100% { opacity: 1; }
-}
-
-@keyframes winner-art-out {
-  0%, 80% { opacity: 1; }
-  100% { opacity: 0; visibility: hidden; }
+@keyframes winner-confetti-fall {
+  from { transform: translate3d(0, 0, 0) rotateZ(0) rotateY(0); }
+  78% { opacity: 1; }
+  to {
+    opacity: 0;
+    visibility: hidden;
+    transform: translate3d(var(--drift), 105dvh, 0) rotateZ(var(--spin)) rotateY(440deg);
+  }
 }
