@@ -344,7 +344,23 @@
   text-align: center;
 }
 
+.winner-page__emblem {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 5.5rem;
+  height: 4.5rem;
+}
+
 .winner-page__mark { color: #ffe291; }
+
+.winner-page__celebration {
+  display: none;
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+}
 
 .winner-page h1 {
   margin: .65rem 0 0;
@@ -369,9 +385,25 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .winner-page--reveal { animation: winner-reveal .28s ease-out both; }
+  .winner-page--reveal .winner-page__mark { animation: winner-mark-in 1.95s ease-out both; }
+  .winner-page__celebration {
+    display: block;
+    animation: winner-art-out 1.95s ease-out both;
+  }
 }
 
 @keyframes winner-reveal {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+
+@keyframes winner-mark-in {
+  0%, 80% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes winner-art-out {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
 }

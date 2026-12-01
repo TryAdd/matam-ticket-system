@@ -108,7 +108,12 @@ function App() {
       <main className="page-main">
         {hasWon && ticket ? (
           <section className={cutFinished === ticket.number ? "winner-page winner-page--reveal" : "winner-page"} aria-labelledby="page-heading">
-            <CheckCircleIcon className="winner-page__mark" size={44} weight="regular" aria-hidden="true" />
+            <div className="winner-page__emblem" aria-hidden="true">
+              <CheckCircleIcon className="winner-page__mark" size={44} weight="regular" />
+              {cutFinished === ticket.number && (
+                <img className="winner-page__celebration" src="/congratulations.svg" alt="" width="88" height="88" />
+              )}
+            </div>
             <h1 id="page-heading" ref={headingRef} tabIndex={-1}>Congratulations!</h1>
             <p>You won a prize.</p>
             <article className="winner-page__ticket" aria-label={`Winning ticket number ${ticket.number} for ${ticket.name}`}>
