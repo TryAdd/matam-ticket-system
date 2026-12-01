@@ -1,11 +1,10 @@
 import { Barcode, usePrize } from "./prize";
 import {
-  CheckCircleIcon,
   PhoneIcon,
   TicketIcon,
   UserIcon,
 } from "@phosphor-icons/react/dist/ssr";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { ReceiptPrinter } from "./receipt-printer";
 import { useTicket } from "./use-ticket";
@@ -108,11 +107,21 @@ function App() {
       <main className="page-main">
         {hasWon && ticket ? (
           <section className={cutFinished === ticket.number ? "winner-page winner-page--reveal" : "winner-page"} aria-labelledby="page-heading">
+            {cutFinished === ticket.number && (
+              <div className="winner-confetti" aria-hidden="true">
+                {Array.from({ length: 36 }, (_, index) => (
+                  <span key={index} style={{
+                    "--left": `${(index * 37 % 99) + 1}%`,
+                    "--drift": `${(index * 47 % 113) - 56}px`,
+                    "--delay": `${index * 23 % 420}ms`,
+                    "--duration": `${1300 + index * 137 % 800}ms`,
+                    "--spin": `${index % 2 ? 420 : -420}deg`,
+                  } as CSSProperties} />
+                ))}
+              </div>
+            )}
             <div className="winner-page__emblem" aria-hidden="true">
-              <CheckCircleIcon className="winner-page__mark" size={44} weight="regular" />
-              {cutFinished === ticket.number && (
-                <img className="winner-page__celebration" src="/congratulations.svg" alt="" width="88" height="88" />
-              )}
+              <span className="winner-page__check" />
             </div>
             <h1 id="page-heading" ref={headingRef} tabIndex={-1}>Congratulations!</h1>
             <p>You won a prize.</p>
