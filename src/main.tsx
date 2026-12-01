@@ -1,3 +1,4 @@
+import { LiveQuestion } from "./live-question";
 import { Barcode, usePrize } from "./prize";
 import {
   PhoneIcon,
@@ -188,6 +189,7 @@ function App() {
             </form>
           </section>
         )}
+        {ticket && <LiveQuestion key={ticket.number} />}
       </main>
     </div>
   );

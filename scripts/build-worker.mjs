@@ -12,7 +12,7 @@ const contentTypes = {
 };
 
 await build({
-  entryPoints: ["server/admin-scanner.mjs", "server/admin-clear.mjs"],
+  entryPoints: ["server/admin-scanner.mjs", "server/admin-clear.mjs", "server/admin-questions.mjs"],
   outdir: clientDirectory, bundle: true, minify: true, platform: "browser",
 });
 
