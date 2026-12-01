@@ -1,5 +1,5 @@
 import { useReducedMotion } from "motion/react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { receiptPrintDuration, type ReceiptPrinterStage } from "./receipt-printer";
 
 export type Ticket = {
@@ -66,7 +66,7 @@ export function useTicket() {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (active.current) return;
+    if (active.current) return false;
 
     const form = event.currentTarget;
     const data = new FormData(form);
@@ -80,7 +80,7 @@ export function useTicket() {
 
     setErrors(nextErrors);
 
-    if (nextErrors.name || nextErrors.phone) return;
+    if (nextErrors.name || nextErrors.phone) return false;
 
     active.current = true;
     const number = issueNumber(lastNumber.current);
@@ -89,7 +89,7 @@ export function useTicket() {
 
     if (shouldReduceMotion) {
       setStage("complete");
-      return;
+      return true;
     }
 
     setStage("processing");
@@ -97,6 +97,7 @@ export function useTicket() {
       setStage("printing");
       timer.current = setTimeout(() => setStage("complete"), receiptPrintDuration);
     }, processingDuration);
+    return true;
   }
 
   function clearError(field: TicketField) {
@@ -105,13 +106,13 @@ export function useTicket() {
     );
   }
 
-  function reset() {
+  const reset = useCallback(() => {
     clearTimeout(timer.current);
     active.current = false;
     setTicket(null);
     setStage("processing");
     setErrors({});
-  }
+  }, []);
 
   return { ticket, stage, errors, handleSubmit, clearError, reset };
 }
