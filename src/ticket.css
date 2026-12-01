@@ -297,22 +297,30 @@
 .paper-body {
   --outline: polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
   border-radius: .65rem .65rem 0 0;
-  background: linear-gradient(150deg, #ffe792, #feca1e 68%);
+  --paper-fill: linear-gradient(150deg, #ffe792, #feca1e 68%);
 }
 
 .paper-footer {
   --outline: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%, 0 var(--cut));
   border-radius: 0 0 .65rem .65rem;
-  background: #ffdc62;
+  --paper-fill: #ffdc62;
   padding: .65rem 1.05rem;
+}
+
+.paper-body, .paper-footer {
+  isolation: isolate;
+  background: #171714;
 }
 
 .paper-body::before, .paper-footer::before {
   content: "";
   position: absolute;
-  inset: 8px;
-  border: 1px solid rgb(23 23 20 / 65%);
-  border-radius: .3rem;
+  z-index: -1;
+  inset: 1px;
+  clip-path: var(--outline);
+  border-radius: inherit;
+  background: var(--paper-fill);
+  box-shadow: inset 0 0 7px rgb(23 23 20 / 52%);
   pointer-events: none;
 }
 
