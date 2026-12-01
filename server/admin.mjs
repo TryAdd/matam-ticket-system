@@ -61,6 +61,9 @@ const pageStyles = `
   .questions-grid h2{font-size:1.15rem;margin:0 0 1rem}
   .questions-grid select,.questions-grid textarea{font:inherit;width:100%;padding:.65rem .75rem;border:1px solid #526063;border-radius:.5rem;background:#11191c;color:#f1f6f4}
   .questions-grid textarea{min-height:5rem;resize:vertical}
+  #written-answer[hidden]{display:none}
+  .choice-fields{margin:0;padding:.75rem;border:1px solid var(--border);border-radius:.55rem}
+  .choice-fields:not([hidden]){display:grid;gap:.65rem}
   .question-results{padding:0;margin:0;list-style:none;display:grid;gap:.8rem}
   .question-results li{padding-bottom:.75rem;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
   .question-results span{display:block;margin-top:.3rem;color:var(--teal)}
@@ -375,7 +378,19 @@ async function dashboard(env, url, message = "") {
           <form method="post" action="/admin/questions" class="credentials">
             <label>Question<textarea name="prompt" maxlength="240" required></textarea></label>
             <label>Answer type<select name="kind">${Object.entries(questionTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
-            <label>Correct answer<input name="answer" maxlength="160" required></label>
+            <label id="written-answer">Correct answer<input name="answer" maxlength="160" required></label>
+            <fieldset id="choice-fields" class="choice-fields" hidden disabled>
+              <legend>Answer options</legend>
+              ${["A", "B", "C", "D"].map((letter, i) => `<label>Option ${letter}${i > 1 ? " (optional)" : ""}
+                <input name="option-${i + 1}" maxlength="120"${i < 2 ? " required" : ""}>
+              </label>`).join("")}
+              <label>Correct option
+                <select name="correct-option" required>
+                  <option value="">Choose the correct option</option>
+                  ${["A", "B", "C", "D"].map((letter, i) => `<option value="${i + 1}">${letter}</option>`).join("")}
+                </select>
+              </label>
+            </fieldset>
             <label>Time limit in seconds<input name="seconds" type="number" min="5" max="600" value="30" required></label>
             <button type="submit">Publish question</button>
           </form>
