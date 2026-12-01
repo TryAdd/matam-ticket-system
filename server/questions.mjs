@@ -42,7 +42,8 @@ export async function handleQuestion(request, env, readJson) {
 
   const token = browserToken(request) || request.headers.get("X-Ticket-Session");
   if (!token) return json(null, submitting ? 401 : 200);
-  const ticket = await env.DB.prepare(activeTicket).bind(token, Date.now() - lifetime).first();
+  const lookupTime = Date.now();
+  const ticket = await env.DB.prepare(activeTicket).bind(token, lookupTime - lifetime, lookupTime).first();
   if (!ticket) return json(null, submitting ? 401 : 200);
 
   const current = await env.DB.prepare(`
@@ -69,7 +70,7 @@ export async function handleQuestion(request, env, readJson) {
     UPDATE questions SET winner_ticket_id = ?1, won_at = ?2
     WHERE id = ?3 AND id = (SELECT MAX(id) FROM questions) AND ends_at > ?2
       AND winner_ticket_id IS NULL AND correct_answer = ?4
-      AND EXISTS (SELECT 1 FROM tickets WHERE id = ?1 AND cleared_at IS NULL AND issued_at > ?5)
+      AND EXISTS (SELECT 1 FROM tickets WHERE id = ?1 AND (cleared_at IS NULL OR cleared_at > ?2) AND issued_at > ?5)
     RETURNING id
   `).bind(ticket.id, now, current.id, answer, now - lifetime).first();
   if (winner) return json({status: "won"});
