@@ -410,7 +410,7 @@
     height: .68rem;
     border-radius: 1px;
     background: #ffcf43;
-    animation: winner-confetti-fall var(--duration) var(--delay) linear both;
+    animation: winner-confetti-fall var(--duration) var(--delay) linear infinite;
   }
 
   .winner-confetti span:nth-child(3n) { background: #52dfbc; }
