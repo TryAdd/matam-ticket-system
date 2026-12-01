@@ -11,7 +11,10 @@ const contentTypes = {
   ".webp": "image/webp",
 };
 
-await build({ entryPoints: ["server/admin-scanner.mjs"], outfile: join(clientDirectory, "admin-scanner.js"), bundle: true, minify: true, platform: "browser" });
+await build({
+  entryPoints: ["server/admin-scanner.mjs", "server/admin-clear.mjs"],
+  outdir: clientDirectory, bundle: true, minify: true, platform: "browser",
+});
 
 const assets = Object.create(null);
 for (const file of await readdir(clientDirectory, { recursive: true, withFileTypes: true })) {
