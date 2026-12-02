@@ -76,7 +76,7 @@ async function quizQuestion(db, round, ticket, request, readJson, json) {
     index < 0 ? "expired" : count === number ? "answered" : "open";
   const endsAt = round.starts_at + question.offset;
   if (!submitting) return json({
-    id, number, total: 5, status, endsAt, remaining: Math.max(0, endsAt - now),
+    id, number, total: 5, status, endsAt, duration: question.seconds * 1000, remaining: Math.max(0, endsAt - now),
     prompt: question.prompt, kind: question.kind, options: question.options ?? [],
   });
   if (body?.id !== id || status === "closed" || status === "expired") return json({status: "closed"}, 409);

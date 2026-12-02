@@ -10,6 +10,7 @@ type Question = {
   kind: "text" | "number" | "yesno" | "choice";
   options?: string[];
   remaining: number;
+  duration?: number;
   status: "open" | "answered" | "won" | "closed" | "expired";
 };
 
@@ -27,6 +28,7 @@ export function LiveQuestion() {
   const [now, setNow] = useState(Date.now);
   const [feedback, setFeedback] = useState("");
   const [sending, setSending] = useState(false);
+  const [readyQuestion, setReadyQuestion] = useState<Question["id"] | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const shown = useRef<number | string | null>(null);
@@ -71,8 +73,10 @@ export function LiveQuestion() {
 
   if (!question) return null;
   const currentQuestion = question;
-  const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const remaining = Math.max(0, deadline - now);
+  const seconds = Math.ceil(remaining / 1000);
   const open = question.status === "open" && seconds > 0;
+  const timed = open || (question.status === "answered" && seconds > 0);
   const result = question.status === "answered" ? "Correct! The next question opens when the timer ends." :
     question.status === "won" ? (question.total ? "You answered all five correctly!" : "You were first to answer correctly!") :
     question.status === "closed" ? (question.total ? "Another player answered all five correctly." : "Someone already answered correctly.") : "Time is up.";
@@ -114,7 +118,7 @@ export function LiveQuestion() {
       <dialog className="live-question" ref={dialog} aria-labelledby="live-question-title">
         <div className="live-question__header">
           <span>{question.total ? `Question ${question.number} of ${question.total}` : "Live question"}</span>
-          {(open || question.status === "answered") && (
+          {timed && (
             <span className="live-question__time" data-urgent={seconds <= 5}>
               <ClockIcon aria-hidden="true" size={16} /> {seconds}s left
             </span>
@@ -123,10 +127,14 @@ export function LiveQuestion() {
             <button className="question-close" type="submit" aria-label="Close question"><XIcon aria-hidden="true" size={19} /></button>
           </form>
         </div>
+        {timed && question.duration && (
+          <progress className="live-question__countdown" data-urgent={seconds <= 5} aria-label="Time remaining"
+            max={question.duration} value={Math.min(remaining, question.duration)} />
+        )}
         {question.total && (
           <div className="live-question__steps" aria-hidden="true">
             {Array.from({ length: question.total }, (_, index) => (
-              <span key={index} data-reached={index + 1 <= (question.number ?? 1)} />
+              <span key={index} data-step={index + 1 === question.number ? "current" : index + 1 < (question.number ?? 1) ? "past" : "next"} />
             ))}
           </div>
         )}
@@ -137,15 +145,19 @@ export function LiveQuestion() {
           {question.total === 5 && question.status === "won" ? "Congratulations!" : question.prompt}
         </h2>
         {open ? (
-          <form className="live-question__form" onSubmit={submit} key={question.id}>
+          <form className="live-question__form" onSubmit={submit} key={question.id} onChange={event => {
+            const value = new FormData(event.currentTarget).get("answer");
+            setReadyQuestion(typeof value === "string" && value.trim() ? question.id : null);
+          }}>
             {question.kind === "choice" || question.kind === "yesno" ? (
               <fieldset className={question.kind === "choice" ? "question-options" : "question-options question-options--binary"}>
                 <legend className="question-sr-only">Your answer</legend>
                 {(question.kind === "choice" ? question.options ?? [] : ["Yes", "No"]).map((option, index) => (
-                  <label key={index}>
+                  <label key={index} className="question-choice">
                     <input type="radio" name="answer" value={question.kind === "choice" ? String(index + 1) : option.toLowerCase()} required />
                     {question.kind === "choice" && <span className="question-option-key" aria-hidden="true">{"ABCD"[index]}</span>}
                     <span className="question-option-label">{option}</span>
+                    <CheckCircleIcon className="question-option-selected" aria-hidden="true" size={21} weight="fill" />
                   </label>
                 ))}
               </fieldset>
@@ -154,10 +166,12 @@ export function LiveQuestion() {
                 <input name="answer" inputMode={question.kind === "number" ? "decimal" : "text"} maxLength={160} required />
               </label>
             )}
-            {feedback && <p className="question-feedback" role="status">{feedback}</p>}
-            <button className="action question-submit" type="submit" disabled={sending}>
-              {sending ? "Sending…" : "Submit answer"} <ArrowRightIcon aria-hidden="true" size={18} />
-            </button>
+            <div className="question-actions">
+              {feedback && <p className="question-feedback" role="status">{feedback}</p>}
+              <button className="action question-submit" type="submit" disabled={sending || readyQuestion !== question.id}>
+                {sending ? "Sending…" : "Submit answer"} <ArrowRightIcon aria-hidden="true" size={18} />
+              </button>
+            </div>
           </form>
         ) : (
           <div className="question-result" data-success={question.status === "answered" || question.status === "won"} role="status">
