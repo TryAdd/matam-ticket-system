@@ -1,3 +1,4 @@
+import { ArrowRightIcon, CheckCircleIcon, ClockIcon, XIcon } from "@phosphor-icons/react/dist/ssr";
 import { WinnerConfetti } from "./winner-confetti";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -9,6 +10,7 @@ type Question = {
   kind: "text" | "number" | "yesno" | "choice";
   options?: string[];
   remaining: number;
+  duration?: number;
   status: "open" | "answered" | "won" | "closed" | "expired";
 };
 
@@ -26,7 +28,9 @@ export function LiveQuestion() {
   const [now, setNow] = useState(Date.now);
   const [feedback, setFeedback] = useState("");
   const [sending, setSending] = useState(false);
+  const [readyQuestion, setReadyQuestion] = useState<Question["id"] | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const shown = useRef<number | string | null>(null);
 
   useEffect(() => {
@@ -63,13 +67,16 @@ export function LiveQuestion() {
       shown.current = question.id;
       setFeedback("");
       if (!dialog.current?.open) dialog.current?.showModal();
+      title.current?.focus({ preventScroll: true });
     }
   }, [question]);
 
   if (!question) return null;
   const currentQuestion = question;
-  const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const remaining = Math.max(0, deadline - now);
+  const seconds = Math.ceil(remaining / 1000);
   const open = question.status === "open" && seconds > 0;
+  const timed = open || (question.status === "answered" && seconds > 0);
   const result = question.status === "answered" ? "Correct! The next question opens when the timer ends." :
     question.status === "won" ? (question.total ? "You answered all five correctly!" : "You were first to answer correctly!") :
     question.status === "closed" ? (question.total ? "Another player answered all five correctly." : "Someone already answered correctly.") : "Time is up.";
@@ -105,30 +112,52 @@ export function LiveQuestion() {
     <>
       {open && (
         <button className="question-reopen" type="button" onClick={() => dialog.current?.showModal()}>
-          Open live question
+          <ClockIcon aria-hidden="true" size={18} /> Live question · {seconds}s
         </button>
       )}
       <dialog className="live-question" ref={dialog} aria-labelledby="live-question-title">
         <div className="live-question__header">
           <span>{question.total ? `Question ${question.number} of ${question.total}` : "Live question"}</span>
-          <form method="dialog"><button className="question-close" type="submit" aria-label="Close question">×</button></form>
+          {timed && (
+            <span className="live-question__time" data-urgent={seconds <= 5}>
+              <ClockIcon aria-hidden="true" size={16} /> {seconds}s left
+            </span>
+          )}
+          <form method="dialog">
+            <button className="question-close" type="submit" aria-label="Close question"><XIcon aria-hidden="true" size={19} /></button>
+          </form>
         </div>
+        {timed && question.duration && (
+          <progress className="live-question__countdown" data-urgent={seconds <= 5} aria-label="Time remaining"
+            max={question.duration} value={Math.min(remaining, question.duration)} />
+        )}
+        {question.total && (
+          <div className="live-question__steps" aria-hidden="true">
+            {Array.from({ length: question.total }, (_, index) => (
+              <span key={index} data-step={index + 1 === question.number ? "current" : index + 1 < (question.number ?? 1) ? "past" : "next"} />
+            ))}
+          </div>
+        )}
         {question.total === 5 && question.status === "won" && shown.current === question.id && (
           <WinnerConfetti key={question.id} once />
         )}
-        <h2 id="live-question-title">
+        <h2 id="live-question-title" ref={title} tabIndex={-1}>
           {question.total === 5 && question.status === "won" ? "Congratulations!" : question.prompt}
         </h2>
         {open ? (
-          <form className="live-question__form" onSubmit={submit} key={question.id}>
-            <p className="live-question__time">{seconds}s remaining</p>
+          <form className="live-question__form" onSubmit={submit} key={question.id} onChange={event => {
+            const value = new FormData(event.currentTarget).get("answer");
+            setReadyQuestion(typeof value === "string" && value.trim() ? question.id : null);
+          }}>
             {question.kind === "choice" || question.kind === "yesno" ? (
-              <fieldset className={question.kind === "choice" ? "question-options" : undefined}>
-                <legend>Your answer</legend>
+              <fieldset className={question.kind === "choice" ? "question-options" : "question-options question-options--binary"}>
+                <legend className="question-sr-only">Your answer</legend>
                 {(question.kind === "choice" ? question.options ?? [] : ["Yes", "No"]).map((option, index) => (
-                  <label key={index}>
+                  <label key={index} className="question-choice">
                     <input type="radio" name="answer" value={question.kind === "choice" ? String(index + 1) : option.toLowerCase()} required />
-                    <span>{option}</span>
+                    {question.kind === "choice" && <span className="question-option-key" aria-hidden="true">{"ABCD"[index]}</span>}
+                    <span className="question-option-label">{option}</span>
+                    <CheckCircleIcon className="question-option-selected" aria-hidden="true" size={21} weight="fill" />
                   </label>
                 ))}
               </fieldset>
@@ -137,10 +166,19 @@ export function LiveQuestion() {
                 <input name="answer" inputMode={question.kind === "number" ? "decimal" : "text"} maxLength={160} required />
               </label>
             )}
-            <button className="action" type="submit" disabled={sending}>{sending ? "Sending…" : "Submit answer"}</button>
-            {feedback && <p role="status">{feedback}</p>}
+            <div className="question-actions">
+              {feedback && <p className="question-feedback" role="status">{feedback}</p>}
+              <button className="action question-submit" type="submit" disabled={sending || readyQuestion !== question.id}>
+                {sending ? "Sending…" : "Submit answer"} <ArrowRightIcon aria-hidden="true" size={18} />
+              </button>
+            </div>
           </form>
-        ) : <div><p role="status">{result}</p>{question.status === "answered" && <p className="live-question__time">{seconds}s remaining</p>}</div>}
+        ) : (
+          <div className="question-result" data-success={question.status === "answered" || question.status === "won"} role="status">
+            {(question.status === "answered" || question.status === "won") && <CheckCircleIcon aria-hidden="true" size={22} />}
+            <span>{result}</span>
+          </div>
+        )}
       </dialog>
     </>
   );
