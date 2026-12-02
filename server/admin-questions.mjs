@@ -1,4 +1,17 @@
-for (const question of document.querySelectorAll("[data-quiz-question]")) {
+const count = document.querySelector('select[name="question-count"]');
+const questionFields = [...document.querySelectorAll("[data-quiz-question]")];
+
+function syncQuestionCount() {
+  questionFields.forEach((question, index) => {
+    question.hidden = question.disabled = index >= Number(count.value);
+    question.querySelector("[data-question-legend]").textContent = `Question ${index + 1} of ${count.value}`;
+  });
+}
+
+count.addEventListener("change", syncQuestionCount);
+syncQuestionCount();
+
+for (const question of questionFields) {
   const type = question.querySelector("[data-question-kind]");
   const written = question.querySelector("[data-written-answer]");
   const yesNo = question.querySelector("[data-yes-no]");
