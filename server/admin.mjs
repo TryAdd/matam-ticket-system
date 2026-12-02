@@ -1,4 +1,4 @@
-import { publishQuiz, questionTypes } from "./questions.mjs";
+import { maxQuestions, maxWinners, publishQuiz, questionTypes } from "./questions.mjs";
 import { decryptTicketDetails } from "./ticket-details.mjs";
 
 const undoWindow = 5000;
@@ -61,6 +61,10 @@ const pageStyles = `
   .questions-grid h2{font-size:1.15rem;margin:0 0 1rem}
   .questions-grid select,.questions-grid textarea{font:inherit;width:100%;padding:.65rem .75rem;border:1px solid #526063;border-radius:.5rem;background:#11191c;color:#f1f6f4}
   .questions-grid textarea{min-height:5rem;resize:vertical}
+  .quiz-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+  .quiz-question[hidden]{display:none}
+  .question-results .race-winners{margin:.5rem 0 0;padding-left:1.5rem}
+  .question-results .race-winners li{padding:.2rem 0;border:0}
   .quiz-question{margin:0;padding:.8rem;border:1px solid var(--border);border-radius:.55rem}
   .quiz-question legend{font-weight:700;color:var(--teal)}
   .quiz-question [hidden]{display:none}
@@ -368,16 +372,34 @@ async function dashboard(env, url, message = "") {
 
   if (questions) {
     const { results } = await env.DB.prepare(`
-      SELECT 'Five-question round #' || quiz_rounds.id AS prompt, quiz_rounds.ends_at,
-        quiz_rounds.winner_ticket_id, tickets.details, quiz_rounds.questions AS queue
+      SELECT 'Quiz #' || quiz_rounds.id AS prompt, quiz_rounds.ends_at,
+        quiz_rounds.winner_ticket_id, tickets.details, quiz_rounds.questions AS queue, quiz_rounds.winner_limit,
+        (SELECT json_group_array(json_object('ticket', winner.ticket_id, 'place', winner.place, 'details', winner.details))
+          FROM (
+            SELECT quiz_race_winners.ticket_id, quiz_race_winners.place, winners.details
+            FROM quiz_race_winners LEFT JOIN tickets AS winners ON winners.id = quiz_race_winners.ticket_id
+            WHERE quiz_race_winners.round_id = quiz_rounds.id ORDER BY quiz_race_winners.place
+          ) AS winner) AS race_winners, quiz_rounds.starts_at AS sort_time
       FROM quiz_rounds LEFT JOIN tickets ON tickets.id = quiz_rounds.winner_ticket_id
       UNION ALL
-      SELECT questions.prompt, questions.ends_at, questions.winner_ticket_id, tickets.details, NULL
+      SELECT questions.prompt, questions.ends_at, questions.winner_ticket_id, tickets.details, NULL, NULL, NULL, questions.ends_at
       FROM questions LEFT JOIN tickets ON tickets.id = questions.winner_ticket_id
-      ORDER BY ends_at DESC LIMIT 20
+      ORDER BY sort_time DESC LIMIT 20
     `).all();
     const now = Date.now();
     const history = await Promise.all(results.map(async row => {
+      if (row.winner_limit !== null) {
+        const winners = JSON.parse(row.race_winners);
+        const names = await Promise.all(winners.map(async winner => {
+          const details = await decryptTicketDetails(winner.details, env.TICKET_DETAILS_SECRET);
+          return `<li>${escapeHtml(details?.name || "Ticket #" + winner.ticket)}</li>`;
+        }));
+        const state = winners.length >= row.winner_limit || row.ends_at <= now ? "Completed" : "Live";
+        return `<li><strong>${escapeHtml(row.prompt)}</strong>
+          <span>${state} · ${winners.length} of ${row.winner_limit} winners</span>
+          ${names.length ? `<ol class="race-winners">${names.join("")}</ol>` : ""}
+        </li>`;
+      }
       const winner = row.winner_ticket_id && await decryptTicketDetails(row.details, env.TICKET_DETAILS_SECRET);
       const queue = row.queue ? JSON.parse(row.queue) : null;
       const elapsed = queue ? queue.at(-1).offset - (row.ends_at - now) : 0;
@@ -387,11 +409,11 @@ async function dashboard(env, url, message = "") {
           : "Waiting for the first correct answer";
       return `<li><strong>${escapeHtml(row.prompt)}</strong><span>${escapeHtml(result)}</span></li>`;
     }));
-    const questionFields = Array.from({length: 5}, (_, index) => {
+    const questionFields = Array.from({length: maxQuestions}, (_, index) => {
       const number = index + 1;
       const prefix = `q${number}-`;
-      return `<fieldset class="quiz-question credentials" data-quiz-question>
-        <legend>Question ${number} of 5</legend>
+      return `<fieldset class="quiz-question credentials" data-quiz-question${number > 5 ? " hidden disabled" : ""}>
+        <legend data-question-legend>Question ${number} of 5</legend>
         <label>Question<textarea name="${prefix}prompt" maxlength="240" required></textarea></label>
         <label>Answer type<select data-question-kind name="${prefix}kind">${Object.entries(questionTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
         <label data-written-answer>Correct answer<input name="${prefix}answer" maxlength="160" required></label>
@@ -419,8 +441,13 @@ async function dashboard(env, url, message = "") {
       ${message || url.searchParams.get("published") === "1" ? `<p role="status">${message || "Quiz published."}</p>` : ""}
       <div class="questions-grid">
         <section class="panel" aria-labelledby="new-question">
-          <h2 id="new-question">New five-question quiz</h2>
+          <h2 id="new-question">New quiz race</h2>
           <form method="post" action="/admin/questions" class="credentials">
+            <div class="quiz-settings">
+              <label>Number of questions<select name="question-count">${Array.from({length: maxQuestions}, (_, i) =>
+                `<option value="${i + 1}"${i === 4 ? " selected" : ""}>${i + 1}</option>`).join("")}</select></label>
+              <label>Number of winners<input name="winner-count" type="number" min="1" max="${maxWinners}" value="1" required></label>
+            </div>
             ${questionFields}
             <button type="submit">Publish quiz</button>
           </form>
@@ -516,7 +543,7 @@ export async function handleAdmin(request, env) {
       if (await publishQuiz(env.DB, await request.formData())) {
         return new Response(null, {status: 303, headers: {Location: "/admin/questions?published=1", "Cache-Control": "no-store"}});
       }
-      return await dashboard(env, url, "Check all five answers and time limits. Wait for any live round to finish before publishing.");
+      return await dashboard(env, url, "Check the quiz settings, answers, and time limits. Wait for any live round to finish before publishing.");
     }
     if (url.pathname === "/admin/undo-clear") {
       if (method !== "POST") return new Response(null, {status: 405, headers: {Allow: "POST"}});

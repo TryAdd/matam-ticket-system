@@ -6,6 +6,7 @@ type Question = {
   id: number | string;
   number?: number;
   total?: number;
+  place?: number | null;
   prompt: string;
   kind: "text" | "number" | "yesno" | "choice";
   options?: string[];
@@ -31,17 +32,19 @@ export function LiveQuestion() {
   const [readyQuestion, setReadyQuestion] = useState<Question["id"] | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const change = useRef(0);
   const shown = useRef<number | string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
+      const revision = change.current;
       try {
         const response = await fetch("/api/question", {headers: sessionHeaders(), signal: controller.signal});
         if (response.ok) {
           const latest: Question | null = await response.json();
-          if (!controller.signal.aborted) {
+          if (!controller.signal.aborted && change.current === revision) {
             setQuestion(latest);
             setDeadline(Date.now() + (latest?.remaining ?? 0));
             setNow(Date.now());
@@ -78,8 +81,8 @@ export function LiveQuestion() {
   const open = question.status === "open" && seconds > 0;
   const timed = open || (question.status === "answered" && seconds > 0);
   const result = question.status === "answered" ? "Correct! The next question opens when the timer ends." :
-    question.status === "won" ? (question.total ? "You answered all five correctly!" : "You were first to answer correctly!") :
-    question.status === "closed" ? (question.total ? "Another player answered all five correctly." : "Someone already answered correctly.") : "Time is up.";
+    question.status === "won" ? (question.total ? (question.place ? `You finished in place #${question.place}!` : "You answered every question correctly!") : "You were first to answer correctly!") :
+    question.status === "closed" ? (question.total ? "All winning places have been claimed." : "Someone already answered correctly.") : "Time is up.";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -94,8 +97,17 @@ export function LiveQuestion() {
         body: JSON.stringify({id: currentQuestion.id, answer}),
       });
       const data = await response.json();
-      if (data?.status === "won" || data?.status === "closed" || data?.status === "answered") {
-        setQuestion(latest => latest?.id === currentQuestion.id ? {...latest, status: data.status} : latest);
+      if (data?.status === "advanced" && data.next) {
+        change.current++;
+        setQuestion(data.next);
+        setDeadline(Date.now() + data.next.remaining);
+        setNow(Date.now());
+      } else if (data?.status === "won" || data?.status === "closed" || data?.status === "answered" || data?.status === "expired") {
+        change.current++;
+        setQuestion(latest => latest?.id === currentQuestion.id ? {...latest, status: data.status, place: data.place} : latest);
+      } else if (data?.status === "sync") {
+        // The next poll reconciles a simultaneous submission or an expired question.
+        setFeedback("Checking your latest progress…");
       } else {
         setFeedback(data?.status === "incorrect" ? "That answer is incorrect. Try again." :
           data?.status === "invalid" ? "Enter a valid answer for this question." :
@@ -138,11 +150,11 @@ export function LiveQuestion() {
             ))}
           </div>
         )}
-        {question.total === 5 && question.status === "won" && shown.current === question.id && (
+        {question.total && question.status === "won" && shown.current === question.id && (
           <WinnerConfetti key={question.id} once />
         )}
         <h2 id="live-question-title" ref={title} tabIndex={-1}>
-          {question.total === 5 && question.status === "won" ? "Congratulations!" : question.prompt}
+          {question.total && question.status === "won" ? "Congratulations!" : question.prompt}
         </h2>
         {open ? (
           <form className="live-question__form" onSubmit={submit} key={question.id} onChange={event => {

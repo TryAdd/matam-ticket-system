@@ -1,5 +1,8 @@
 import { activeTicket, browserToken, lifetime } from "./prize.mjs";
 
+export const maxQuestions = 10;
+export const maxWinners = 50;
+
 export const questionTypes = { text: "Short text", number: "Number", yesno: "Yes or no", choice: "Multiple choice" };
 
 function normalizedAnswer(kind, answer) {
@@ -35,9 +38,13 @@ function readQuestion(form) {
 }
 
 export async function publishQuiz(db, form) {
+  const count = Number(form.get("question-count"));
+  const winners = Number(form.get("winner-count"));
+  if (!Number.isInteger(count) || count < 1 || count > maxQuestions ||
+      !Number.isInteger(winners) || winners < 1 || winners > maxWinners) return false;
   const questions = [];
   let duration = 0;
-  for (let number = 1; number <= 5; number++) {
+  for (let number = 1; number <= count; number++) {
     const question = readQuestion({get: name => form.get(`q${number}-${name}`)});
     if (!question) return false;
     duration += question.seconds * 1000;
@@ -45,19 +52,103 @@ export async function publishQuiz(db, form) {
   }
   const now = Date.now();
   const result = await db.prepare(`
-    INSERT INTO quiz_rounds (questions, starts_at, ends_at)
-    SELECT ?, ?, ? WHERE NOT EXISTS (
-      SELECT 1 FROM quiz_rounds WHERE ends_at > ? AND winner_ticket_id IS NULL
+    INSERT INTO quiz_rounds (questions, starts_at, ends_at, winner_limit)
+    SELECT ?, ?, ?, ? WHERE NOT EXISTS (
+      SELECT 1 FROM quiz_rounds AS round WHERE ends_at > ? AND winner_ticket_id IS NULL
+        AND (winner_limit IS NULL OR
+          (SELECT COUNT(*) FROM quiz_race_winners WHERE round_id = round.id) < winner_limit)
     ) AND NOT EXISTS (
       SELECT 1 FROM questions WHERE ends_at > ? AND winner_ticket_id IS NULL
     ) RETURNING id
-  `).bind(JSON.stringify(questions), now, now + duration, now, now).first();
+  `).bind(JSON.stringify(questions), now, now + duration, winners, now, now).first();
   return Boolean(result);
 }
 
 function answerFor(kind, options, value) {
   if (kind !== "choice") return normalizedAnswer(kind, value);
   return typeof value === "string" && /^[1-4]$/.test(value) && Number(value) <= options.length ? value : null;
+}
+
+function raceQuestion(round, queue, index, startsAt, now, status, place) {
+  const question = queue[index];
+  const duration = question.seconds * 1000;
+  const endsAt = Math.min(round.ends_at, startsAt + duration);
+  return {
+    id: `quiz-${round.id}-${index + 1}`,
+    number: index + 1,
+    total: queue.length,
+    status,
+    place,
+    duration,
+    endsAt,
+    remaining: Math.max(0, endsAt - now),
+    prompt: question.prompt,
+    kind: question.kind,
+    options: question.options ?? [],
+  };
+}
+
+async function handleRace(db, round, ticket, request, readJson, json) {
+  const submitting = request.method === "POST";
+  const body = submitting ? await readJson(request) : null;
+  const now = Date.now();
+  const queue = JSON.parse(round.questions);
+  const state = await db.prepare(`
+    SELECT
+      (SELECT correct_count FROM quiz_progress WHERE round_id = ?1 AND ticket_id = ?2) AS correct_count,
+      (SELECT advanced_at FROM quiz_progress WHERE round_id = ?1 AND ticket_id = ?2) AS advanced_at,
+      (SELECT place FROM quiz_race_winners WHERE round_id = ?1 AND ticket_id = ?2) AS place,
+      (SELECT COUNT(*) FROM quiz_race_winners WHERE round_id = ?1) AS winners
+  `).bind(round.id, ticket.id).first();
+  const count = state.correct_count ?? 0;
+  const startsAt = state.advanced_at ?? round.starts_at;
+  const index = Math.min(count, queue.length - 1);
+  const question = raceQuestion(round, queue, index, startsAt, now, "open", state.place);
+  if (state.place) question.status = "won";
+  else if (state.winners >= round.winner_limit) question.status = "closed";
+  else if (question.remaining === 0) question.status = "expired";
+  if (!submitting) return json(question);
+  if (question.status === "won") return json({status: "won", place: state.place});
+  if (question.status !== "open") return json({status: question.status}, 409);
+  if (body?.id !== question.id) return json({status: "advanced", next: question});
+  const answer = answerFor(question.kind, question.options, body.answer);
+  if (answer === null) return json({status: "invalid"}, 400);
+  if (answer !== queue[index].answer) return json({status: "incorrect"});
+
+  // D1 runs each batch transactionally. The unique place and capacity check
+  // assign finish order even when players submit the final answer together.
+  const progress = db.prepare(`
+    INSERT INTO quiz_progress (round_id, ticket_id, correct_count, advanced_at)
+    SELECT ?1, ?2, ?3, ?4 WHERE ?5 > ?4 AND EXISTS (
+      SELECT 1 FROM quiz_rounds AS round WHERE id = ?1 AND id = (SELECT MAX(id) FROM quiz_rounds)
+        AND ends_at > ?4 AND (SELECT COUNT(*) FROM quiz_race_winners WHERE round_id = ?1) < round.winner_limit
+    ) AND EXISTS (
+      SELECT 1 FROM tickets WHERE id = ?2 AND issued_at > ?6 AND (cleared_at IS NULL OR cleared_at > ?4)
+    )
+    ON CONFLICT(round_id, ticket_id) DO UPDATE SET correct_count = excluded.correct_count,
+      advanced_at = excluded.advanced_at
+    WHERE quiz_progress.correct_count = excluded.correct_count - 1
+    RETURNING correct_count
+  `).bind(round.id, ticket.id, index + 1, now, question.endsAt, now - lifetime);
+  if (index + 1 < queue.length) {
+    const saved = await progress.first();
+    return saved ? json({status: "advanced", next: raceQuestion(round, queue, index + 1, now, Date.now(), "open", null)})
+      : json({status: "sync"}, 409);
+  }
+
+  const [, winner] = await db.batch([
+    progress,
+    db.prepare(`
+      INSERT INTO quiz_race_winners (round_id, ticket_id, place)
+      SELECT ?1, ?2, (SELECT COUNT(*) + 1 FROM quiz_race_winners WHERE round_id = ?1)
+      WHERE EXISTS (SELECT 1 FROM quiz_progress WHERE round_id = ?1 AND ticket_id = ?2 AND correct_count = ?3)
+        AND (SELECT COUNT(*) FROM quiz_race_winners WHERE round_id = ?1) < ?4
+      ON CONFLICT DO NOTHING
+      RETURNING place
+    `).bind(round.id, ticket.id, queue.length, round.winner_limit),
+  ]);
+  const place = winner.results[0]?.place;
+  return place ? json({status: "won", place}) : json({status: "sync"}, 409);
 }
 
 async function quizQuestion(db, round, ticket, request, readJson, json) {
@@ -127,6 +218,7 @@ export async function handleQuestion(request, env, readJson) {
   if (!ticket) return json(null, submitting ? 401 : 200);
 
   const round = await env.DB.prepare("SELECT * FROM quiz_rounds ORDER BY id DESC LIMIT 1").first();
+  if (round?.winner_limit != null) return handleRace(env.DB, round, ticket, request, readJson, json);
   if (round) return quizQuestion(env.DB, round, ticket, request, readJson, json);
 
   const current = await env.DB.prepare(`
