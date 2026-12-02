@@ -7,12 +7,13 @@ type Question = {
   number?: number;
   total?: number;
   place?: number | null;
+  previous?: "skipped";
   prompt: string;
   kind: "text" | "number" | "yesno" | "choice";
   options?: string[];
   remaining: number;
   duration?: number;
-  status: "open" | "answered" | "won" | "closed" | "expired";
+  status: "open" | "answered" | "won" | "closed" | "expired" | "finished";
 };
 
 function sessionHeaders() {
@@ -28,6 +29,7 @@ export function LiveQuestion() {
   const [deadline, setDeadline] = useState(0);
   const [now, setNow] = useState(Date.now);
   const [feedback, setFeedback] = useState("");
+  const [incorrectStep, setIncorrectStep] = useState<Question["id"] | null>(null);
   const [sending, setSending] = useState(false);
   const [readyQuestion, setReadyQuestion] = useState<Question["id"] | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -40,11 +42,15 @@ export function LiveQuestion() {
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       const revision = change.current;
+      let pollDelay = 1500;
       try {
         const response = await fetch("/api/question", {headers: sessionHeaders(), signal: controller.signal});
         if (response.ok) {
           const latest: Question | null = await response.json();
           if (!controller.signal.aborted && change.current === revision) {
+            if (latest?.status === "open" && latest.remaining > 0) {
+              pollDelay = Math.min(pollDelay, latest.remaining + 40);
+            }
             setQuestion(latest);
             setDeadline(Date.now() + (latest?.remaining ?? 0));
             setNow(Date.now());
@@ -53,7 +59,7 @@ export function LiveQuestion() {
       } catch {
         // Retry on the next poll.
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(poll, 1500);
+        if (!controller.signal.aborted) timer = setTimeout(poll, pollDelay);
       }
     }
     void poll();
@@ -80,7 +86,7 @@ export function LiveQuestion() {
   const seconds = Math.ceil(remaining / 1000);
   const open = question.status === "open" && seconds > 0;
   const timed = open || (question.status === "answered" && seconds > 0);
-  const result = question.status === "answered" ? "Correct! The next question opens when the timer ends." :
+  const result = question.status === "finished" ? "Quiz complete." : question.status === "answered" ? "Correct! The next question opens when the timer ends." :
     question.status === "won" ? (question.total ? (question.place ? `You finished in place #${question.place}!` : "You answered every question correctly!") : "You were first to answer correctly!") :
     question.status === "closed" ? (question.total ? "All winning places have been claimed." : "Someone already answered correctly.") : "Time is up.";
 
@@ -99,10 +105,11 @@ export function LiveQuestion() {
       const data = await response.json();
       if (data?.status === "advanced" && data.next) {
         change.current++;
+        if (data.correct === false) setIncorrectStep(data.next.id);
         setQuestion(data.next);
         setDeadline(Date.now() + data.next.remaining);
         setNow(Date.now());
-      } else if (data?.status === "won" || data?.status === "closed" || data?.status === "answered" || data?.status === "expired") {
+      } else if (data?.status === "won" || data?.status === "closed" || data?.status === "answered" || data?.status === "expired" || data?.status === "finished") {
         change.current++;
         setQuestion(latest => latest?.id === currentQuestion.id ? {...latest, status: data.status, place: data.place} : latest);
       } else if (data?.status === "sync") {
@@ -156,6 +163,11 @@ export function LiveQuestion() {
         <h2 id="live-question-title" ref={title} tabIndex={-1}>
           {question.total && question.status === "won" ? "Congratulations!" : question.prompt}
         </h2>
+        {open && (incorrectStep === question.id || question.previous === "skipped") && (
+          <p className="question-transition" role="status">
+            {incorrectStep === question.id ? "Previous answer was incorrect." : "The previous question timed out."}
+          </p>
+        )}
         {open ? (
           <form className="live-question__form" onSubmit={submit} key={question.id} onChange={event => {
             const value = new FormData(event.currentTarget).get("answer");

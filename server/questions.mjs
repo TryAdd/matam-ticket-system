@@ -94,61 +94,72 @@ async function handleRace(db, round, ticket, request, readJson, json) {
   const now = Date.now();
   const queue = JSON.parse(round.questions);
   const state = await db.prepare(`
-    SELECT
-      (SELECT correct_count FROM quiz_progress WHERE round_id = ?1 AND ticket_id = ?2) AS correct_count,
-      (SELECT advanced_at FROM quiz_progress WHERE round_id = ?1 AND ticket_id = ?2) AS advanced_at,
-      (SELECT place FROM quiz_race_winners WHERE round_id = ?1 AND ticket_id = ?2) AS place,
-      (SELECT COUNT(*) FROM quiz_race_winners WHERE round_id = ?1) AS winners
+    SELECT progress.correct_count, progress.step_count, progress.advanced_at, winner.place
+    FROM (SELECT ?1 AS round_id, ?2 AS ticket_id) AS player
+    LEFT JOIN quiz_progress AS progress USING (round_id, ticket_id)
+    LEFT JOIN quiz_race_winners AS winner USING (round_id, ticket_id)
   `).bind(round.id, ticket.id).first();
-  const count = state.correct_count ?? 0;
-  const startsAt = state.advanced_at ?? round.starts_at;
-  const index = Math.min(count, queue.length - 1);
-  const question = raceQuestion(round, queue, index, startsAt, now, "open", state.place);
+  const correctCount = state.correct_count ?? 0;
+  const savedStep = state.step_count ?? correctCount;
+  let startsAt = state.advanced_at ?? round.starts_at;
+  let index = Math.min(savedStep, queue.length - 1);
+  let question = raceQuestion(round, queue, index, startsAt, now, "open", state.place);
+
+  // Missed questions use the end of the previous timer as their start.
+  // Reloading or leaving a tab in the background cannot extend a round.
+  while (question.remaining === 0 && index + 1 < queue.length) {
+    startsAt = question.endsAt;
+    index++;
+    question = raceQuestion(round, queue, index, startsAt, now, "open", state.place);
+  }
   if (state.place) question.status = "won";
-  else if (state.winners >= round.winner_limit) question.status = "closed";
+  else if (savedStep === queue.length) question.status = "finished";
   else if (question.remaining === 0) question.status = "expired";
+  if (index > savedStep) question.previous = "skipped";
+
   if (!submitting) return json(question);
   if (question.status === "won") return json({status: "won", place: state.place});
   if (question.status !== "open") return json({status: question.status}, 409);
   if (body?.id !== question.id) return json({status: "advanced", next: question});
   const answer = answerFor(question.kind, question.options, body.answer);
   if (answer === null) return json({status: "invalid"}, 400);
-  if (answer !== queue[index].answer) return json({status: "incorrect"});
+  const correct = answer === queue[index].answer;
 
-  // D1 runs each batch transactionally. The unique place and capacity check
-  // assign finish order even when players submit the final answer together.
   const progress = db.prepare(`
-    INSERT INTO quiz_progress (round_id, ticket_id, correct_count, advanced_at)
-    SELECT ?1, ?2, ?3, ?4 WHERE ?5 > ?4 AND EXISTS (
-      SELECT 1 FROM quiz_rounds AS round WHERE id = ?1 AND id = (SELECT MAX(id) FROM quiz_rounds)
-        AND ends_at > ?4 AND (SELECT COUNT(*) FROM quiz_race_winners WHERE round_id = ?1) < round.winner_limit
+    INSERT INTO quiz_progress (round_id, ticket_id, step_count, correct_count, advanced_at)
+    SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (
+      SELECT 1 FROM quiz_rounds WHERE id = ?1 AND id = (SELECT MAX(id) FROM quiz_rounds) AND ends_at > ?5
     ) AND EXISTS (
-      SELECT 1 FROM tickets WHERE id = ?2 AND issued_at > ?6 AND (cleared_at IS NULL OR cleared_at > ?4)
+      SELECT 1 FROM tickets WHERE id = ?2 AND issued_at > ?6 AND (cleared_at IS NULL OR cleared_at > ?5)
     )
-    ON CONFLICT(round_id, ticket_id) DO UPDATE SET correct_count = excluded.correct_count,
-      advanced_at = excluded.advanced_at
-    WHERE quiz_progress.correct_count = excluded.correct_count - 1
-    RETURNING correct_count
-  `).bind(round.id, ticket.id, index + 1, now, question.endsAt, now - lifetime);
+    ON CONFLICT(round_id, ticket_id) DO UPDATE SET step_count = excluded.step_count,
+      correct_count = excluded.correct_count, advanced_at = excluded.advanced_at
+    WHERE COALESCE(quiz_progress.step_count, quiz_progress.correct_count) = ?7
+    RETURNING step_count
+  `).bind(round.id, ticket.id, index + 1, correctCount + Number(correct), now, now - lifetime, savedStep);
   if (index + 1 < queue.length) {
     const saved = await progress.first();
-    return saved ? json({status: "advanced", next: raceQuestion(round, queue, index + 1, now, Date.now(), "open", null)})
-      : json({status: "sync"}, 409);
+    if (!saved) return json({status: "sync"}, 409);
+    const next = raceQuestion(round, queue, index + 1, now, Date.now(), "open", null);
+    return json({status: "advanced", next, correct});
   }
 
-  const [, winner] = await db.batch([
+  // D1 runs the final answer and rank assignment in one transaction.
+  const [saved, winner] = await db.batch([
     progress,
     db.prepare(`
       INSERT INTO quiz_race_winners (round_id, ticket_id, place)
       SELECT ?1, ?2, (SELECT COUNT(*) + 1 FROM quiz_race_winners WHERE round_id = ?1)
-      WHERE EXISTS (SELECT 1 FROM quiz_progress WHERE round_id = ?1 AND ticket_id = ?2 AND correct_count = ?3)
+      WHERE EXISTS (SELECT 1 FROM quiz_progress WHERE round_id = ?1 AND ticket_id = ?2
+        AND step_count = ?3 AND correct_count = ?3 AND advanced_at = ?5)
         AND (SELECT COUNT(*) FROM quiz_race_winners WHERE round_id = ?1) < ?4
       ON CONFLICT DO NOTHING
       RETURNING place
-    `).bind(round.id, ticket.id, queue.length, round.winner_limit),
+    `).bind(round.id, ticket.id, queue.length, round.winner_limit, now),
   ]);
   const place = winner.results[0]?.place;
-  return place ? json({status: "won", place}) : json({status: "sync"}, 409);
+  if (place) return json({status: "won", place});
+  return saved.results.length ? json({status: "finished"}) : json({status: "sync"}, 409);
 }
 
 async function quizQuestion(db, round, ticket, request, readJson, json) {
